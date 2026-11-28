@@ -42,7 +42,19 @@ async def publish_url(bot: Bot | None, db: DB, url: str):
 async def run_tunnel(bot: Bot | None, db: DB, port: int):
     fixed = os.getenv("WEBAPP_URL", "").strip()
     if fixed:  # o'z domeningiz bo'lsa (masalan server), tunnel kerak emas
-        await publish_url(bot, db, fixed.rstrip("/"))
+        url = fixed.rstrip("/")
+        await publish_url(bot, db, url)
+        # Boshqa joydan (masalan eski kompyuter nusxasidan) menyu tugmasi o'zgartirilsa — qaytarib qo'yamiz
+        while bot:
+            await asyncio.sleep(300)
+            try:
+                cur = await bot.get_chat_menu_button()
+                cur_url = getattr(getattr(cur, "web_app", None), "url", "")
+                if cur_url.rstrip("/") != url:
+                    logging.warning("Menyu tugmasi boshqa manzilga o'zgartirilgan (%s) — qaytarildi", cur_url)
+                    await publish_url(bot, db, url)
+            except Exception as e:
+                logging.info("Menyu tugmasini tekshirib bo'lmadi: %s", e)
         return
     exe = find_cloudflared()
     if not exe:
