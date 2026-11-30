@@ -374,6 +374,23 @@ async def main():
     r = await panel.get("/chat/poll?p=111&after=0")
     check(r.json()["ok"] and len(r.json()["msgs"]) == 5, "panel: yangi xabarlar so'rovi")
 
+    # --- media bilan ommaviy xabar ---
+    bot.sent.clear()
+    r = await panel.get("/broadcast")
+    check('enctype="multipart/form-data"' in r.text and "sinab" in _html.unescape(r.text), "xabar sahifasida fayl maydoni")
+    r = await panel.post("/broadcast", data={"token": token(r.text), "text": "Video qo'llanma!", "app_btn": "1",
+                                             "test": "1"}, files={"file": ("q.jpg", b"\xff\xd8JPG", "image/jpeg")})
+    await asyncio.sleep(0.3)
+    check([c for c, _ in bot.sent] == [999] and "Video qo'llanma" in bot.sent[0][1], "sinov: faqat adminga", bot.sent)
+    bot.sent.clear()
+    r = await panel.post("/broadcast", data={"token": token(r.text), "text": "Hammaga e'lon"},
+                         files={"file": ("narx.pdf", b"%PDF", "application/pdf")})
+    await asyncio.sleep(0.5)
+    n_par = (await db.one("SELECT COUNT(*) c FROM parents"))["c"]
+    check(len(bot.sent) == n_par and all("Hammaga e'lon" in t for _, t in bot.sent), "hammaga fayl bilan yuborildi", bot.sent)
+    r = await panel.get("/broadcast")
+    check(f"{n_par} ta yetkazildi" in _html.unescape(r.text), "yuborish holati ko'rinadi")
+
     await db.close()
     print("\nYangi imkoniyatlar testlari o'tdi.")
     os._exit(0)

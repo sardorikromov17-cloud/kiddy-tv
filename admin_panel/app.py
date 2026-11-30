@@ -499,24 +499,77 @@ def create_app(db: DB, bot: Bot | None) -> FastAPI:
         if r := await guard(request, "broadcast"):
             return r
         n = (await db.one("SELECT COUNT(*) c FROM parents"))["c"]
-        return await page(request, "broadcast.html", "broadcast", total=n)
+        return await page(request, "broadcast.html", "broadcast", total=n, status=await db.setting("bc_status"))
 
     @app.post("/broadcast")
-    async def broadcast(request: Request, token: str = Form(""), text: str = Form(...)):
+    async def broadcast(request: Request, token: str = Form(""), text: str = Form(""), app_btn: int = Form(0),
+                        test: int = Form(0), file: UploadFile | None = File(None)):
         if r := await guard(request, "broadcast", token):
             return r
-        text = text.strip()
-        if not text or not bot:
-            flash(request, "Matn bo'sh yoki bot ulanmagan.", "err")
+        from admin_panel.chat import MAX_UPLOAD, media_kind
+        from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+        text = text.strip()[:3500]
+        has_file = file is not None and bool(file.filename)
+        if not bot or (not text and not has_file):
+            flash(request, "Matn yoki fayl kiriting (bot ulangan bo'lishi kerak).", "err")
             return go("/broadcast")
-        ids = [r["tg_id"] for r in await db.all("SELECT tg_id FROM parents")]
+        data = media = fname = None
+        if has_file:
+            data = await file.read()
+            if len(data) > MAX_UPLOAD:
+                flash(request, "Fayl 45 MB dan katta bo'lmasin (Telegram cheklovi). Videoni siqib yuklang.", "err")
+                return go("/broadcast")
+            fname = (file.filename or "fayl")[:120]
+            media = media_kind(file.content_type, fname)
+        url = await db.setting("webapp_url")
+        kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📺 Kiddy TV ni ochish",
+                                                                         web_app=WebAppInfo(url=url))]]) \
+            if app_btn and url.startswith("https://") else None
+        ids = list(config.ADMIN_IDS) if test else [r["tg_id"] for r in await db.all("SELECT tg_id FROM parents")]
+        if not ids:
+            flash(request, "Qabul qiluvchi yo'q.", "err")
+            return go("/broadcast")
+        cap_fits = len(text) <= 1000
+
+        async def send_one(chat_id, src):
+            """src: birinchi marta fayl, keyin Telegram file_id. -> yuborilgan xabar"""
+            if not media:
+                return await bot.send_message(chat_id, text, reply_markup=kb)
+            name = {"photo": "send_photo", "video": "send_video", "voice": "send_voice", "audio": "send_audio"}.get(
+                media, "send_document")
+            kw = {"caption": text or None, "reply_markup": kb} if cap_fits else {}
+            if media == "video":
+                kw["supports_streaming"] = True
+            m = await getattr(bot, name)(chat_id, src, request_timeout=300, **kw)
+            if not cap_fits:
+                await bot.send_message(chat_id, text, reply_markup=kb)
+            return m
 
         async def send_all():
-            for i in ids:
-                await notify(i, text)
+            ok = fail = 0
+            src = BufferedInputFile(data, filename=fname) if media else None
+            await db.set_setting("bc_status", f"{now():%H:%M} — yuborilmoqda: 0/{len(ids)}")
+            for n, i in enumerate(ids, 1):
+                try:
+                    m = await send_one(i, src)
+                    ok += 1
+                    if media and isinstance(src, BufferedInputFile):  # keyingilarga qayta yuklamaymiz
+                        obj = m.photo[-1] if media == "photo" and m.photo else (
+                            getattr(m, media, None) or m.document or m.video or m.audio or m.voice)
+                        if obj:
+                            src = obj.file_id
+                except Exception as e:
+                    fail += 1
+                    logging.info("Xabar yuborilmadi %s: %s", i, e)
+                if n % 10 == 0:
+                    await db.set_setting("bc_status", f"{now():%H:%M} — yuborilmoqda: {n}/{len(ids)}")
                 await asyncio.sleep(0.05)
+            await db.set_setting("bc_status", f"{now():%Y-%m-%d %H:%M} — tugadi{' (sinov)' if test else ''}: "
+                                              f"{ok} ta yetkazildi" + (f", {fail} ta yetkazilmadi (botni "
+                                                                        f"o'chirgan)" if fail else ""))
         asyncio.create_task(send_all())
-        flash(request, f"Xabar {len(ids)} ta ota-onaga yuborilmoqda.")
+        flash(request, ("Sinov xabari adminlarga yuborilmoqda." if test else
+                        f"Xabar {len(ids)} ta ota-onaga yuborilmoqda.") + " Holatini shu sahifada ko'rasiz.")
         return go("/broadcast")
 
     # ---------- sozlamalar ----------

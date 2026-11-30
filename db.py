@@ -258,6 +258,7 @@ DEFAULT_SETTINGS = {
     "content_seed": "",           # serverda yuklangan kanallar to'plami versiyasi
     "seed_last": "",              # oxirgi avtomatik yangilanish natijasi
     "seed_week": "",
+    "bc_status": "",              # oxirgi ommaviy xabar holati
     "chat_auto": "Xabaringiz qabul qilindi! Kiddy Toys xodimlari tez orada javob beradi.",
 }
 
