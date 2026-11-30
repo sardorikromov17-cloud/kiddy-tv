@@ -56,6 +56,17 @@ input:focus{outline:none;border-color:var(--blue)}
 .badge.off{background:var(--soft)!important;color:#8A93B0}
 .badge.off svg{filter:grayscale(1);opacity:.45}
 .searchbox{display:flex;align-items:center;gap:10px;background:#fff;border-radius:18px;padding:0 14px;min-height:52px;box-shadow:0 3px 0 #EBDCC6;width:100%;color:var(--muted);font-weight:700}
+.cthread{display:flex;flex-direction:column;gap:8px;padding:4px 0 110px}
+.cb{max-width:82%;padding:10px 14px;border-radius:20px;background:var(--soft);font-weight:600;font-size:16px;line-height:1.35;white-space:pre-wrap;word-break:break-word}
+.cb.parent{align-self:flex-end;background:var(--blue-l);border-bottom-right-radius:6px}
+.cb.admin{align-self:flex-start;background:var(--green-l);border-bottom-left-radius:6px}
+.cb .tm{font-size:11px;color:var(--muted);margin-top:4px;text-align:right;font-weight:700}
+.cb img,.cb video{max-width:100%;border-radius:14px;display:block;margin-bottom:4px}
+.cb audio{width:220px;display:block}
+.cbar{position:fixed;left:0;right:0;bottom:0;background:#fff;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end;box-shadow:0 -4px 18px rgba(31,42,107,.08);z-index:5}
+.cbar textarea{flex:1;font:inherit;font-weight:600;font-size:16px;border:3px solid #E6EAF3;border-radius:20px;padding:10px 14px;resize:none;max-height:120px;min-height:48px;color:var(--navy)}
+.cbar button{width:48px;height:48px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.dot{display:inline-block;min-width:20px;height:20px;border-radius:99px;background:#E0312B;color:#fff;font-size:12px;line-height:20px;padding:0 6px;margin-left:6px}
 .qopt{width:100%;text-align:left;padding:14px 16px;border-radius:18px;background:var(--soft);font-weight:700;font-size:17px;border:3px solid transparent}
 .qopt.ok{background:var(--green-l);border-color:var(--green)}
 .qopt.bad{background:var(--red-l);border-color:var(--red)}
@@ -146,7 +157,7 @@ function render(){
   if (!ME) return;
   if (!ME.active && name!=="addchild"){ VIEW=[["addchild",true]]; }
   const cur = VIEW[VIEW.length-1];
-  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, invite:vInvite, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
+  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
   fn(...(Array.isArray(cur)?cur.slice(1):[]));
 }
 
@@ -192,6 +203,7 @@ function vHome(){
       <button class="mini t-orange" style="flex-direction:row;justify-content:center;padding:14px 8px" onclick="scanStore()">${ico("M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10",INK.orange,24)}Do'kon QR</button>
       <button class="mini t-green" style="flex-direction:row;justify-content:center;padding:14px 8px" onclick="go('store')">${ico("M3 9l1-5h16l1 5M4 9v11h16V9M9 20v-6h6v6M3 9h18",INK.green,24)}Do'konimiz</button>
     </div>
+    <button class="banner" style="background:linear-gradient(120deg,#E7F1FB,#FFF3E0)" onclick="go('chat')"><span style="width:60px;height:60px;border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:30px">✉️</span><span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:17px">Bizga yozing<span id="chatDot"></span></b><span class="muted" style="font-size:14px">Savol, taklif — Kiddy Toys javob beradi</span></span></button>
     <button class="banner" style="background:linear-gradient(120deg,#DDF3DA,#E1EAFF)" onclick="go('invite')"><span style="width:60px;height:60px;border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:32px">👫</span><span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:17px">Do'stingni chaqir — yulduz ol!</b><span class="muted" style="font-size:14px">Har bir do'st uchun sovg'a yulduzlar</span></span></button>
     ${ME.children.length>1 || true ? `<button class="btn ghost" onclick="go('kids')">${ico("M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-1a6 6 0 0112 0v1M17 11a3 3 0 100-6M22 21v-1a5 5 0 00-4-4.9","#1F2A6B",22)} Kim tomosha qiladi?</button>`:""}
   </div>`;
@@ -207,6 +219,7 @@ async function loadHome(){
   if (lv && h.level) lv.innerHTML = `${ico("M12 15a6 6 0 100-12 6 6 0 000 12z","#F28C1E",16)} ${h.level.n}-daraja · ${esc(h.level.name)}${h.streak>1?` · 🔥 ${h.streak} kun ketma-ket`:""}`;
   const top = document.getElementById("homeTop");
   if (top) top.innerHTML = h.banners.map(b=>`<button class="banner" onclick="openBanner(${b.id})">${b.img?`<img src="${b.img}" alt="">`:`<span style="width:72px;height:72px;border-radius:16px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none">${STAR(40)}</span>`}<span style="display:flex;flex-direction:column;gap:4px"><b style="font-size:17px">${esc(b.title)}</b><span class="muted" style="font-size:14px">${esc(b.text)}</span></span></button>`).join("");
+  const dot = document.getElementById("chatDot"); if (dot) dot.innerHTML = h.chat_unread ? `<span class="dot">${h.chat_unread}</span>` : "";
   const rows = document.getElementById("homeRows"); let html = "";
   if (h.cont.length) html += `<div><div class="sec-h"><h2>Davom ettirish</h2></div><div class="hrow">${h.cont.map(it=>cardItem(it, KIND[it.kind]||KIND.video)).join("")}</div></div>`;
   if (h.recent.length) html += `<div><div class="sec-h"><h2>Oxirgi ko'rganlaring</h2></div><div class="hrow">${h.recent.map(it=>cardItem(it, KIND[it.kind]||KIND.video)).join("")}</div></div>`;
@@ -240,6 +253,61 @@ async function runSearch(){
   let items = []; try{ items = (await api("/api/search?q="+encodeURIComponent(SQ.trim()))).items; }catch(e){ return toast(e.message); }
   if (!document.getElementById("sres")) return;
   box.innerHTML = items.length ? `<div class="grid2">${items.map(it=>cardItem(it, KIND[it.kind]||KIND.video)).join("")}</div>` : `<div class="empty"><p>Hech narsa topilmadi.</p></div>`;
+}
+
+// ---------- chat: Kiddy Toys bilan yozishma ----------
+let CHAT = {last:0, t:null};
+function chatBubble(m){
+  const src = "/api/chat/file/" + m.id + "?init=" + encodeURIComponent(INIT);
+  let media = "";
+  if (m.media === "photo" || m.media === "sticker") media = `<img src="${src}" alt="Rasm" loading="lazy">`;
+  else if (m.media === "video" || m.media === "animation" || m.media === "video_note") media = `<video src="${src}" controls playsinline preload="metadata"></video>`;
+  else if (m.media === "voice" || m.media === "audio") media = `<audio src="${src}" controls preload="none"></audio>`;
+  else if (m.media) media = `<div>📄 ${esc(m.file_name || "Fayl")} <span class="muted">(botda ko'ring)</span></div>`;
+  return `<div class="cb ${m.sender}">${m.sender==="admin"?`<div style="font-size:12px;font-weight:800;color:#1E7A2E;margin-bottom:2px">Kiddy Toys</div>`:""}${media}${esc(m.text)}<div class="tm">${esc(m.time)}</div></div>`;
+}
+function chatAdd(msgs){
+  const box = document.getElementById("cth"); if (!box || !msgs.length) return;
+  if (!CHAT.last) box.innerHTML = "";
+  box.insertAdjacentHTML("beforeend", msgs.map(chatBubble).join(""));
+  CHAT.last = msgs[msgs.length-1].id;
+  window.scrollTo(0, document.body.scrollHeight);
+}
+async function vChat(){
+  clearInterval(CHAT.t); CHAT.last = 0;
+  $app.innerHTML = kidHead("Bizga yozing") + `<div class="pad" style="padding-top:0">
+    <div class="cthread" id="cth"><div style="background:var(--cream);border-radius:20px;padding:14px 16px;font-weight:600">Assalomu alaykum! Savol, taklif yoki fikringizni yozing — Kiddy Toys xodimlari javob beradi. Rasm ham yuborishingiz mumkin.</div></div></div>
+    <div class="cbar">
+      <label class="btn ghost" style="width:48px;height:48px;border-radius:50%;padding:0;flex:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer" aria-label="Rasm yuborish">${ico("M21 15l-5-5L5 21M3 5h18v14H3zM8.5 10a1.5 1.5 0 100-3 1.5 1.5 0 000 3z","#1F2A6B",22)}<input type="file" accept="image/*" id="cimg" style="display:none"></label>
+      <textarea id="ctxt" rows="1" placeholder="Xabar yozing..." maxlength="2000"></textarea>
+      <button class="btn green" style="padding:0" onclick="chatSend()" aria-label="Yuborish">${ico("M22 2L11 13M22 2l-7 20-4-9-9-4z","#fff",22)}</button>
+    </div>`;
+  const ta = document.getElementById("ctxt");
+  ta.addEventListener("input", ()=>{ ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; });
+  document.getElementById("cimg").addEventListener("change", e=>{ const f = e.target.files[0]; if (f) chatSendImage(f); e.target.value = ""; });
+  try{ const r = await api("/api/chat"); chatAdd(r.msgs); }catch(e){ toast(e.message); }
+  CHAT.t = setInterval(async ()=>{
+    if (!document.getElementById("cth")){ clearInterval(CHAT.t); return; }
+    try{ const r = await api("/api/chat?after=" + CHAT.last); chatAdd(r.msgs); }catch(e){}
+  }, 5000);
+}
+async function chatSend(){
+  const ta = document.getElementById("ctxt"); const text = ta.value.trim(); if (!text) return;
+  ta.value = ""; ta.style.height = "auto"; haptic();
+  try{ const r = await api("/api/chat", {text}); chatAdd([r.msg]); }catch(e){ ta.value = text; toast(e.message); }
+}
+function chatSendImage(file){
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = async ()=>{
+    const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+    const cv = document.createElement("canvas"); cv.width = Math.round(img.width*k); cv.height = Math.round(img.height*k);
+    cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+    const text = document.getElementById("ctxt").value.trim();
+    toast("Rasm yuborilmoqda...");
+    try{ const r = await api("/api/chat", {image: cv.toDataURL("image/jpeg", 0.85), text}); document.getElementById("ctxt").value = ""; chatAdd([r.msg]); }catch(e){ toast(e.message); }
+  };
+  img.onerror = ()=>toast("Rasmni ochib bo'lmadi");
+  img.src = url;
 }
 
 // ---------- do'kon ----------

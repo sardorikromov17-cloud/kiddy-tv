@@ -10,7 +10,7 @@ from aiogram.types import BotCommand
 
 import config
 from db import DB
-from handlers import admin, parent, user
+from handlers import admin, parent, support, user
 from scheduler import run_scheduler
 
 
@@ -22,7 +22,7 @@ async def main():
     await db.connect()
     bot = Bot(config.BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher(storage=MemoryStorage(), db=db)
-    dp.include_routers(admin.router, parent.router, user.router)
+    dp.include_routers(admin.router, parent.router, user.router, support.router)
     try:
         await bot.set_my_commands([BotCommand(command="start", description="Bosh menyu")])
     except Exception as e:  # menyu muhim emas, bot ishlayversin

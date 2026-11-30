@@ -16,7 +16,7 @@ from admin_panel.app import create_app
 from miniapp.api import create_miniapp
 from tunnel import run_tunnel
 from db import DB
-from handlers import admin, parent, user
+from handlers import admin, parent, support, user
 from scheduler import run_scheduler
 
 
@@ -124,12 +124,13 @@ async def main():
 
     if bot:
         dp = Dispatcher(storage=MemoryStorage(), db=db)
-        dp.include_routers(admin.router, parent.router, user.router)
+        dp.include_routers(admin.router, parent.router, user.router, support.router)
         try:
             await bot.set_my_commands([BotCommand(command="start", description="Bosh menyu"),
                                        BotCommand(command="app", description="Kiddy TV ilovasini ochish"),
                                        BotCommand(command="taklif", description="Do'stni taklif qilish — yulduz olish"),
-                                       BotCommand(command="dokon", description="Kiddy Toys do'koni: manzil va ish vaqti")])
+                                       BotCommand(command="dokon", description="Kiddy Toys do'koni: manzil va ish vaqti"),
+                                       BotCommand(command="yozish", description="Savol yoki taklif yozish")])
         except Exception as e:  # menyu muhim emas, bot ishlayversin
             logging.warning("Menyu buyruqlari o'rnatilmadi: %s", e)
         tasks.append(asyncio.create_task(poll_forever(dp, bot)))

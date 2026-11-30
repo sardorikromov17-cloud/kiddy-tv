@@ -70,6 +70,7 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
             if await db.setting("show_continue") == "1" else []
         child = await db.child(c["id"])
         return {"ok": True, "banners": banners, "recent": recent, "cont": cont, "streak": streak, "bonus": bonus,
+                "chat_unread": await db.chat_unread_parent(p["tg_id"]),
                 "stars": child["stars"], "level": level_of(child["total_stars"])}
 
     @app.get("/api/favorites")
@@ -189,6 +190,73 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
         st = await db.ref_stats(p["tg_id"])
         return {"ok": True, "link": link, **st, "bonus": int(await db.setting("ref_bonus")),
                 "new_bonus": int(await db.setting("ref_new_bonus"))}
+
+    # ---------- chat: ota-ona <-> do'kon ----------
+    def chat_msg(m):
+        return {"id": m["id"], "sender": m["sender"], "text": m["text"] or "", "media": m["media"],
+                "file_name": m["file_name"] or "", "time": m["created_at"][11:16], "date": m["created_at"][:10]}
+
+    @app.get("/api/chat")
+    async def chat_get(request: Request, after: int = 0):
+        p, _, _ = await child_ctx(request)
+        if not p:
+            return err("auth", 401)
+        msgs = await db.chat_thread(p["tg_id"], after=after)
+        await db.chat_mark(p["tg_id"], "parent")
+        return {"ok": True, "msgs": [chat_msg(m) for m in msgs]}
+
+    @app.post("/api/chat")
+    async def chat_post(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p:
+            return err("auth", 401)
+        d = await body(request)
+        text = str(d.get("text", "")).strip()[:2000]
+        img = str(d.get("image", ""))
+        media = fid = None
+        if img:
+            import base64 as _b64
+            if not img.startswith("data:image/") or len(img) > 7_000_000:
+                return err("Rasm juda katta (5 MB gacha).")
+            if not bot:
+                return err("Bot ulanmagan")
+            from aiogram.types import BufferedInputFile
+            import config as _cfg
+            import os as _os
+            storage = int(_os.getenv("STORAGE_CHAT_ID") or next(iter(_cfg.ADMIN_IDS), 0) or p["tg_id"])
+            try:
+                raw = _b64.b64decode(img.split(",", 1)[1])
+                sm = await bot.send_photo(storage, BufferedInputFile(raw, filename="rasm.jpg"),
+                                          caption=f"💬 Chat rasmi: {p['full_name'] or p['tg_id']} #c{p['tg_id']}")
+                media, fid = "photo", sm.photo[-1].file_id
+            except Exception as e:
+                return err(f"Rasm yuborilmadi: {e}")
+        if not text and not media:
+            return err("Xabar bo'sh")
+        prev = await db.one("SELECT 1 FROM chat WHERE parent_id=? AND sender='parent' AND created_at>?",
+                            p["tg_id"], (now() - __import__("datetime").timedelta(seconds=2)).strftime("%Y-%m-%d %H:%M:%S"))
+        if prev and not media:
+            return err("Biroz kuting...")
+        mid = await db.chat_add(p["tg_id"], "parent", text or None, media, fid, None, via="app")
+        if bot:
+            from handlers.support import notify_admins
+            try:
+                await notify_admins(bot, db, p["tg_id"], None, (text or "") + (" [rasm]" if media else ""), "app")
+            except Exception as e:
+                logging.info("Chat bildirishnomasi: %s", e)
+        m = await db.one("SELECT * FROM chat WHERE id=?", mid)
+        return {"ok": True, "msg": chat_msg(m)}
+
+    @app.get("/api/chat/file/{mid}")
+    async def chat_file(request: Request, mid: int):
+        p, _, _ = await child_ctx(request)
+        if not p or not bot:
+            return Response(status_code=401)
+        m = await db.one("SELECT * FROM chat WHERE id=? AND parent_id=?", mid, p["tg_id"])
+        if not m or not m["file_id"]:
+            return Response(status_code=404)
+        from admin_panel.chat import stream_file
+        return await stream_file(bot, m)
 
     # ---------- do'kon: QR tashrif va ma'lumot ----------
     @app.post("/api/checkin")

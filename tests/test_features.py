@@ -46,7 +46,20 @@ class FakeBot:
         self.sent.append((chat_id, text))
 
     async def send_photo(self, chat_id, inp, **k):
-        return SimpleNamespace(photo=[SimpleNamespace(file_id="PHOTO1")])
+        self.sent.append((chat_id, k.get("caption") or ""))
+        return SimpleNamespace(text=None, caption=k.get("caption"), photo=[SimpleNamespace(file_id="PHOTO1")])
+
+    async def send_document(self, chat_id, inp, **k):
+        self.sent.append((chat_id, k.get("caption") or ""))
+        return SimpleNamespace(text=None, caption=k.get("caption"), photo=None,
+                               document=SimpleNamespace(file_id="DOC1", file_name="narxlar.pdf"))
+
+    async def get_file(self, fid):
+        return SimpleNamespace(file_path="photos/x.jpg")
+
+    async def download_file(self, path):
+        import io
+        return io.BytesIO(b"\xff\xd8IMG")
 
 
 def check(cond, label, extra=""):
@@ -325,6 +338,41 @@ async def main():
     msgs = [t for _, t in bot.sent]
     check(sum(code_c in t for t in msgs) == 1 and sum(gcode in t for t in msgs) == 1 and "Turkiston" in msgs[0],
           "kupon va sovg'a eslatmasi bir martadan, manzil bilan", msgs)
+
+    # --- chat ---
+    await db.set_setting("chat_notify", "1")
+    bot.sent.clear()
+    r = (await mini.post("/api/chat", headers=H, json={"text": "Ilovadan salom!"})).json()
+    check(r["ok"] and r["msg"]["sender"] == "parent", "ilova: xabar yuborildi")
+    check(any(cid == 999 and "Ilovadan salom" in t and "#c111" in t for cid, t in bot.sent), "ilova xabari adminga keldi")
+    r = await panel.get("/chat")
+    check("Aziz" in _html.unescape(r.text) and "Ilovadan salom" in _html.unescape(r.text), "panel: suhbatlar ro'yxati")
+    r = await panel.get("/chat?p=111")
+    check("Ilovadan salom" in r.text and await db.chat_unread_admin() == 0, "panel: suhbat ochildi, o'qildi")
+    bot.sent.clear()
+    r = await panel.post("/chat/send", data={"token": token(r.text), "p": "111", "text": "Assalomu alaykum, javob!"})
+    check(any(cid == 111 and "Assalomu alaykum, javob!" in t for cid, t in bot.sent), "panel: matnli javob yuborildi")
+    r = await panel.post("/chat/send", data={"token": token(r.text), "p": "111", "text": "Narxlar"},
+                         files={"file": ("narxlar.pdf", b"%PDF-1", "application/pdf")})
+    r2 = await panel.post("/chat/send", data={"token": token(r.text), "p": "111"},
+                          files={"file": ("rasm.jpg", b"\xff\xd8JPG", "image/jpeg")})
+    rows = await db.chat_thread(111)
+    check(rows[-2]["media"] == "document" and rows[-2]["file_id"] == "DOC1" and rows[-1]["media"] == "photo",
+          "panel: hujjat va rasm yuborildi", re.findall(r'role="status">([^<]*)', r.text) + re.findall(r'role="status">([^<]*)', r2.text))
+    h = (await mini.get("/api/home", headers=H)).json()
+    check(h["chat_unread"] == 3, "ilovada o'qilmagan javoblar soni", h["chat_unread"])
+    c = (await mini.get("/api/chat", headers=H)).json()
+    check([m["sender"] for m in c["msgs"]][-3:] == ["admin"] * 3 and c["msgs"][-1]["media"] == "photo", "ilova: javoblar ko'rinadi")
+    check((await mini.get("/api/home", headers=H)).json()["chat_unread"] == 0, "ochilgach o'qilgan bo'ldi")
+    f = await mini.get(f"/api/chat/file/{c['msgs'][-1]['id']}?init=" + __import__("urllib.parse").parse.quote(H["X-Init-Data"]))
+    check(f.status_code == 200 and f.content.startswith(b"\xff\xd8"), "ilova: rasm fayli ochiladi")
+    H4 = {"X-Init-Data": init_data(444)}
+    f = await mini.get(f"/api/chat/file/{c['msgs'][-1]['id']}", headers=H4)
+    check(f.status_code == 404, "boshqa oila birovning faylini ocholmaydi")
+    r = (await mini.post("/api/chat", headers=H, json={"image": "data:image/jpeg;base64,/9j/AAAA", "text": "rasm"})).json()
+    check(r["ok"] and r["msg"]["media"] == "photo", "ilova: rasm yuborildi")
+    r = await panel.get("/chat/poll?p=111&after=0")
+    check(r.json()["ok"] and len(r.json()["msgs"]) == 5, "panel: yangi xabarlar so'rovi")
 
     await db.close()
     print("\nYangi imkoniyatlar testlari o'tdi.")

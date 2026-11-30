@@ -181,6 +181,21 @@ CREATE TABLE IF NOT EXISTS checkins (
     stars INTEGER NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chat (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id INTEGER NOT NULL,
+    sender TEXT NOT NULL,            -- 'parent' | 'admin'
+    text TEXT,
+    media TEXT,                      -- photo | video | voice | audio | document | animation | sticker
+    file_id TEXT,
+    file_name TEXT,
+    via TEXT,                        -- bot | app | panel | tg
+    staff TEXT,
+    created_at TEXT NOT NULL,
+    read_admin INTEGER DEFAULT 0,
+    read_parent INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS chat_parent ON chat(parent_id, id);
 CREATE TABLE IF NOT EXISTS report_sent (
     parent_id INTEGER NOT NULL,
     week TEXT NOT NULL,
@@ -238,7 +253,9 @@ DEFAULT_SETTINGS = {
     "remind_days": "3",
     "store_ad_on": "1",           # /start da do'kon reklamasi
     "store_ad_text": "🧸 Kiddy Toys — Qo'qondagi eng katta bolalar o'yinchoqlari do'koni!\n\nMinglab o'yinchoqlar, konstruktorlar, qo'g'irchoqlar va sovg'alar. Kiddy TV'da yig'ilgan yulduzlarni do'konimizda chegirma va sovg'aga almashtiring!",
-    "store_photo": "",            # panelda yuklangan rasm (telegram file_id); bo'sh bo'lsa assets/store.jpg  # 1 = yosh chegarasi yoqilgan, 0 = hamma kontent hammaga ochiq
+    "store_photo": "",
+    "chat_notify": "1",           # ota-ona yozsa adminlarga botda xabar
+    "chat_auto": "Xabaringiz qabul qilindi! Kiddy Toys xodimlari tez orada javob beradi.",            # panelda yuklangan rasm (telegram file_id); bo'sh bo'lsa assets/store.jpg  # 1 = yosh chegarasi yoqilgan, 0 = hamma kontent hammaga ochiq
 }
 
 
@@ -1110,3 +1127,44 @@ class DB:
     async def exhibit_entries(self):
         return await self.all("SELECT e.*, ch.name AS child_name, ch.birth_date FROM contest e LEFT JOIN children ch "
                               "ON ch.id=e.child_id WHERE e.exhibit=1 OR e.winner=1 ORDER BY e.winner DESC, e.id DESC")
+
+    # --- chat: ota-onalar bilan aloqa ---
+    async def chat_add(self, parent_id, sender, text=None, media=None, file_id=None, file_name=None, via="bot",
+                       staff=None):
+        return await self.run(
+            "INSERT INTO chat (parent_id, sender, text, media, file_id, file_name, via, staff, created_at, "
+            "read_admin, read_parent) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            parent_id, sender, (text or None) and text[:4000], media, file_id, file_name, via, staff, iso(now()),
+            1 if sender == "admin" else 0, 1 if sender == "parent" else 0)
+
+    async def chat_thread(self, parent_id, after=0, limit=200):
+        rows = await self.all("SELECT * FROM chat WHERE parent_id=? AND id>? ORDER BY id DESC LIMIT ?",
+                              parent_id, after, limit)
+        return list(reversed(rows))
+
+    async def chat_list(self, q="", limit=100):
+        sql = ("SELECT c.parent_id, MAX(c.id) last_id, SUM(CASE WHEN c.sender='parent' AND c.read_admin=0 THEN 1 "
+               "ELSE 0 END) unread, p.full_name FROM chat c LEFT JOIN parents p ON p.tg_id=c.parent_id")
+        a = []
+        if q:
+            sql += " WHERE p.full_name LIKE ? OR CAST(c.parent_id AS TEXT) LIKE ?"
+            a += [f"%{q}%", f"%{q}%"]
+        rows = await self.all(sql + " GROUP BY c.parent_id ORDER BY last_id DESC LIMIT ?", *a, limit)
+        out = []
+        for r in rows:
+            last = await self.one("SELECT * FROM chat WHERE id=?", r["last_id"])
+            kids = await self.all("SELECT name FROM children WHERE parent_id=?", r["parent_id"])
+            out.append({**r, "last": last, "kids": ", ".join(k["name"] for k in kids)})
+        return out
+
+    async def chat_unread_admin(self):
+        return (await self.one("SELECT COUNT(DISTINCT parent_id) n FROM chat WHERE sender='parent' AND read_admin=0"))["n"]
+
+    async def chat_unread_parent(self, parent_id):
+        return (await self.one("SELECT COUNT(*) n FROM chat WHERE parent_id=? AND sender='admin' AND read_parent=0",
+                               parent_id))["n"]
+
+    async def chat_mark(self, parent_id, side):
+        col = "read_admin" if side == "admin" else "read_parent"
+        who = "parent" if side == "admin" else "admin"
+        await self.run(f"UPDATE chat SET {col}=1 WHERE parent_id=? AND sender=? AND {col}=0", parent_id, who)

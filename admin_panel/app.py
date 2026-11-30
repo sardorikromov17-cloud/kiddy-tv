@@ -21,7 +21,7 @@ from youtube_import import fetch_list
 HERE = os.path.dirname(__file__)
 YT_RE = re.compile(r"^https?://(www\.|m\.)?(youtube\.com|youtu\.be)/\S+$")
 URL_RE = re.compile(r"^https?://\S+$")
-ROLE_PAGES = {"kassir": {"coupons", "gifts"}}  # kassir faqat kuponlarni ko'radi
+ROLE_PAGES = {"kassir": {"coupons", "gifts", "chat"}}  # kassir faqat kuponlarni ko'radi
 MAX_UPLOAD_MB = 50  # Telegram bot API cheklovi
 
 KIND_LABELS = config.KINDS
@@ -58,7 +58,8 @@ def create_app(db: DB, bot: Bot | None) -> FastAPI:
         msgs = request.session.pop("flash", [])
         return tpl.TemplateResponse(request, name, {"user": user, "section": section, "flashes": msgs,
                                                     "bot_ok": bot is not None, "csrf": csrf(request),
-                                                    "age_on": await db.setting("age_limit") != "0", **ctx})
+                                                    "age_on": await db.setting("age_limit") != "0",
+                                                    "chat_unread": await db.chat_unread_admin(), **ctx})
 
     def csrf(request: Request) -> str:
         if "csrf" not in request.session:
@@ -556,6 +557,8 @@ def create_app(db: DB, bot: Bot | None) -> FastAPI:
         await db.set_setting("notify_new", "1" if form.get("notify_new") else "0")
         await db.set_setting("show_continue", "1" if form.get("show_continue") else "0")
         await db.set_setting("show_recent", "1" if form.get("show_recent") else "0")
+        await db.set_setting("chat_notify", "1" if form.get("chat_notify") else "0")
+        await db.set_setting("chat_auto", str(form.get("chat_auto", "")).strip()[:300])
         for key in ("ref_bonus", "ref_new_bonus"):
             v = str(form.get(key, "")).strip()
             if v.isdigit() and 0 <= int(v) <= 500:
@@ -615,6 +618,8 @@ def create_app(db: DB, bot: Bot | None) -> FastAPI:
         with open(path, "rb") as f:
             return Response(f.read(), media_type="image/png", headers={"Cache-Control": "max-age=86400"})
 
+    from admin_panel.chat import register as _reg_chat
+    _reg_chat(app, db, bot, page, guard, flash, go, current)
     from admin_panel.extra import register as _reg_extra
     notify_new_episodes = _reg_extra(app, db, bot, page, guard, flash, go)
 

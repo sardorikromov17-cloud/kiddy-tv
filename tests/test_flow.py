@@ -22,7 +22,7 @@ from aiogram.types import (CallbackQuery, Chat, Message, PhotoSize, Update, User
 import config  # noqa: E402
 import db as dbm  # noqa: E402
 import scheduler  # noqa: E402
-from handlers import admin, parent, user  # noqa: E402
+from handlers import admin, parent, support, user  # noqa: E402
 
 SENT = []
 
@@ -93,7 +93,7 @@ async def main():
     await db.connect()
     bot = Bot("123:ABC", session=FakeSession(), default=DefaultBotProperties(parse_mode="HTML"))
     dp = Dispatcher(storage=MemoryStorage(), db=db)
-    dp.include_routers(admin.router, parent.router, user.router)
+    dp.include_routers(admin.router, parent.router, user.router, support.router)
     feed = lambda u: dp.feed_update(bot, u)  # noqa: E731
 
     # 1. Ro'yxatdan o'tish
@@ -284,6 +284,31 @@ async def main():
     print("   ", kinds)
     check(kinds.count("SendPhoto") == 2 and "QR" in (SENT[n0:][1].caption or ""),
           "/start: salomlashuv + do'kon reklamasi")
+
+    # chat: ota-ona botga yozadi -> admin panelga; admin Telegram'da reply qiladi
+    n0 = len(SENT)
+    await feed(msg(PARENT, "Salom, do'kon necha da ochiladi?"))
+    rows = await db.chat_thread(PARENT.id)
+    check(rows and rows[-1]["text"].startswith("Salom") and rows[-1]["sender"] == "parent", "chat: xabar saqlandi")
+    out = [(getattr(m, "chat_id", None), getattr(m, "text", "") or "") for m in SENT[n0:]]
+    check(any(c == PARENT.id and "qabul qilindi" in t for c, t in out), "chat: avtomatik javob")
+    check(any(c == ADMIN.id and "#c111" in t and "necha da" in t for c, t in out), "chat: adminga bildirishnoma")
+    await feed(msg(PARENT, "Yana bir savol"))
+    out = [(getattr(m, "chat_id", None), getattr(m, "text", "") or "") for m in SENT[n0:]]
+    check(sum("qabul qilindi" in t for _, t in out) == 1, "chat: avtomatik javob 6 soatda bir marta")
+    await feed(msg(PARENT, None, caption="Mana rasm", photo=[PhotoSize(file_id="PH1", file_unique_id="u1", width=10, height=10)]))
+    r = (await db.chat_thread(PARENT.id))[-1]
+    check(r["media"] == "photo" and r["file_id"] == "PH1" and r["text"] == "Mana rasm", "chat: rasm saqlandi")
+    notif = Message(message_id=7777, date=datetime.now(), chat=Chat(id=ADMIN.id, type="private"),
+                    text="💬 Ota\n#c111\n\nSalom")
+    n0 = len(SENT)
+    await feed(msg(ADMIN, "9:00 dan 23:00 gacha ochiq!", reply_to_message=notif))
+    out = [(getattr(m, "chat_id", None), getattr(m, "text", "") or "") for m in SENT[n0:]]
+    check(any(c == PARENT.id and "Kiddy Toys" in t and "23:00" in t for c, t in out), "chat: admin reply ota-onaga yetdi")
+    r = (await db.chat_thread(PARENT.id))[-1]
+    check(r["sender"] == "admin" and r["via"] == "tg", "chat: admin javobi saqlandi")
+    await feed(msg(PARENT, "/nomalum"))
+    check("Bunday buyruq yo'q" in texts()[-1], "noma'lum buyruq chatga tushmaydi")
 
     await db.close()
     print("\nHamma testlar o'tdi.")

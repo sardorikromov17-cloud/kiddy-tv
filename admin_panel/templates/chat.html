@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+.chatwrap{display:grid;grid-template-columns:minmax(240px,320px) 1fr;gap:16px;align-items:start}
+@media (max-width:900px){.chatwrap{grid-template-columns:1fr}.chatwrap .convs{display:{{ 'none' if p else 'block' }}}}
+.convs{padding:8px;max-height:calc(100vh - 160px);overflow:auto}
+.conv{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;color:inherit;text-decoration:none}
+.conv:hover{background:var(--soft,#F3F5FA)}.conv.on{background:#E7F1FB}
+.conv .top{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.conv .sub{color:var(--muted,#6B7390);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{background:#E0312B;color:#fff;border-radius:99px;padding:0 8px;font-size:12px;line-height:20px;font-weight:700}
+.thread{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 330px);min-height:280px;overflow:auto;padding:12px;background:#FBF8F3;border-radius:18px}
+.bub{max-width:78%;padding:9px 13px;border-radius:16px;background:#fff;box-shadow:0 1px 0 rgba(31,42,107,.08);white-space:pre-wrap;word-break:break-word}
+.bub.admin{align-self:flex-end;background:#DFF1DC}
+.bub .meta{font-size:11px;color:var(--muted,#6B7390);margin-top:4px}
+.bub img,.bub video{max-width:280px;max-height:320px;border-radius:12px;display:block;margin-bottom:4px}
+.bub audio{max-width:260px;display:block}
+.sendbox{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-top:12px}
+.sendbox textarea{flex:1 1 260px;min-height:52px;max-height:200px;resize:vertical}
+</style>
+<div class="head"><h1>Chat</h1><span class="sp"></span><span class="muted">Ota-onalar botga yoki ilovaga yozgan xabarlar</span></div>
+<div class="chatwrap">
+  <section class="card convs">
+    <form method="get" style="margin:4px 4px 8px"><input name="q" value="{{ q }}" placeholder="Ism yoki ID bo'yicha qidirish" aria-label="Qidirish"></form>
+    {% for c in convs %}
+      <a class="conv {{ 'on' if c.parent_id == p }}" href="/chat?p={{ c.parent_id }}">
+        <span class="top"><span>{{ c.full_name or c.parent_id }}</span>{% if c.unread %}<span class="badge">{{ c.unread }}</span>{% endif %}</span>
+        {% if c.kids %}<span class="sub">👶 {{ c.kids }}</span>{% endif %}
+        <span class="sub">{{ 'Siz: ' if c.last.sender == 'admin' }}{{ c.last.text or ('[' ~ c.last.media ~ ']') }}</span>
+        <span class="sub" style="font-size:11px">{{ c.last.created_at[:16] }}</span>
+      </a>
+    {% else %}
+      <p class="muted" style="padding:10px">Hali xabar yo'q. Ota-onalar botga yozganda yoki ilovadagi «Yozish» bo'limidan yuborganda shu yerda chiqadi.</p>
+    {% endfor %}
+  </section>
+  <section class="card">
+    {% if p %}
+      <div class="row" style="justify-content:space-between;gap:10px;margin-bottom:10px">
+        <div><h2 style="margin:0">{{ parent.full_name if parent and parent.full_name else p }}</h2>
+          <span class="muted">{% for k in kids %}{{ k.name }} ({{ k.age }} yosh, {{ k.stars }} ⭐){{ ', ' if not loop.last }}{% else %}Bola qo'shilmagan{% endfor %}</span></div>
+        <a class="btn ghost sm" href="/chat">← Ro'yxat</a>
+      </div>
+      <div class="thread" id="thread" aria-live="polite"></div>
+      <form method="post" action="/chat/send" enctype="multipart/form-data" class="sendbox" id="sendf">
+        <input type="hidden" name="token" value="{{ csrf }}"><input type="hidden" name="p" value="{{ p }}">
+        <textarea name="text" id="msgtxt" placeholder="Javob yozing... (Ctrl+Enter — yuborish)" maxlength="3500"></textarea>
+        <label class="btn ghost" style="cursor:pointer">📎 Fayl<input type="file" name="file" id="msgfile" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.zip" style="display:none"></label>
+        <button class="btn" type="submit" {{ 'disabled' if not bot_ok }}>Yuborish</button>
+        <span class="muted" id="fname" style="width:100%;font-size:13px"></span>
+      </form>
+      {% if not bot_ok %}<p class="flash err">Bot ulanmagan — javob yuborib bo'lmaydi.</p>{% endif %}
+    {% else %}
+      <div class="empty" style="padding:40px;text-align:center"><p class="muted">Chap tomondan suhbatni tanlang.</p></div>
+    {% endif %}
+  </section>
+</div>
+{% if p %}
+<script>
+const P = {{ p }};
+let LAST = 0;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function bubble(m){
+  const src = "/chat/file/" + m.id;
+  let media = "";
+  if (m.media === "photo" || m.media === "sticker") media = `<a href="${src}" target="_blank"><img src="${src}" alt="Rasm" loading="lazy"></a>`;
+  else if (m.media === "video" || m.media === "animation" || m.media === "video_note") media = `<video src="${src}" controls preload="metadata"></video>`;
+  else if (m.media === "voice" || m.media === "audio") media = `<audio src="${src}" controls preload="none"></audio>`;
+  else if (m.media) media = `<a href="${src}">📄 ${esc(m.file_name || "Fayl")}</a><br>`;
+  const who = m.sender === "admin" ? (m.staff ? esc(m.staff) : "Admin") : (m.via === "app" ? "ilovadan" : "botdan");
+  return `<div class="bub ${m.sender}">${media}${esc(m.text)}<div class="meta">${who} · ${esc(m.time)}</div></div>`;
+}
+function add(msgs){
+  const t = document.getElementById("thread"); if (!msgs.length) return;
+  const atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 80;
+  t.insertAdjacentHTML("beforeend", msgs.map(bubble).join(""));
+  LAST = msgs[msgs.length-1].id;
+  if (atEnd || !add.done){ t.scrollTop = t.scrollHeight; add.done = true; }
+}
+add({{ thread|tojson }});
+if (!LAST) document.getElementById("thread").innerHTML = '<p class="muted">Xabarlar yo\'q.</p>';
+setInterval(async ()=>{
+  try{ const r = await fetch(`/chat/poll?p=${P}&after=${LAST}`); const j = await r.json(); if (j.ok) add(j.msgs); }catch(e){}
+}, 5000);
+const ta = document.getElementById("msgtxt");
+ta.addEventListener("keydown", e=>{ if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) document.getElementById("sendf").requestSubmit(); });
+document.getElementById("msgfile").addEventListener("change", e=>{ const f = e.target.files[0]; document.getElementById("fname").textContent = f ? "📎 " + f.name + " (" + Math.round(f.size/1024) + " KB)" : ""; });
+document.getElementById("sendf").addEventListener("submit", e=>{ const b = e.target.querySelector("button[type=submit]"); b.disabled = true; b.textContent = "Yuborilmoqda..."; });
+ta.focus();
+</script>
+{% endif %}
+{% endblock %}
