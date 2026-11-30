@@ -90,12 +90,26 @@ async def reminders(bot: Bot, db: DB):
         await asyncio.sleep(0.05)
 
 
+async def weekly_content(bot: Bot, db: DB):
+    """Har dushanba 05:00 dan keyin kanallardagi yangi qismlarni bir marta qo'shadi."""
+    n = now()
+    if n.weekday() != 0 or n.hour < 5:
+        return
+    key = f"{n:%Y-%m-%d}"
+    if await db.setting("seed_week") == key:
+        return
+    await db.set_setting("seed_week", key)
+    import content_jobs
+    asyncio.create_task(content_jobs.refresh(db, bot, reason="haftalik yangilanish"))
+
+
 async def run_scheduler(bot: Bot, db: DB):
     while True:
         try:
             await weekly_reports(bot, db)
             await birthdays(bot, db)
             await reminders(bot, db)
+            await weekly_content(bot, db)
         except Exception:
             logging.exception("Scheduler xatosi")
         await asyncio.sleep(60)

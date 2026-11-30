@@ -107,6 +107,8 @@ async def main():
         tasks = [asyncio.create_task(server.serve())]
         if bot:
             tasks.append(asyncio.create_task(run_tunnel(bot, db, 0)))  # WEBAPP_URL -> menyu tugmasi
+        import content_jobs
+        tasks.append(asyncio.create_task(content_jobs.first_run(db, bot)))
         logging.info("Server rejimi: port %s, Mini App: %s", cloud_port, os.getenv("WEBAPP_URL", "-"))
     host = os.getenv("PANEL_HOST", "127.0.0.1")
     port = int(os.getenv("PANEL_PORT", "8080"))

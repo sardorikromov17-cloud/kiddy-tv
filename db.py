@@ -254,8 +254,11 @@ DEFAULT_SETTINGS = {
     "store_ad_on": "1",           # /start da do'kon reklamasi
     "store_ad_text": "🧸 Kiddy Toys — Qo'qondagi eng katta bolalar o'yinchoqlari do'koni!\n\nMinglab o'yinchoqlar, konstruktorlar, qo'g'irchoqlar va sovg'alar. Kiddy TV'da yig'ilgan yulduzlarni do'konimizda chegirma va sovg'aga almashtiring!",
     "store_photo": "",
-    "chat_notify": "1",           # ota-ona yozsa adminlarga botda xabar
-    "chat_auto": "Xabaringiz qabul qilindi! Kiddy Toys xodimlari tez orada javob beradi.",            # panelda yuklangan rasm (telegram file_id); bo'sh bo'lsa assets/store.jpg  # 1 = yosh chegarasi yoqilgan, 0 = hamma kontent hammaga ochiq
+    "chat_notify": "1",
+    "content_seed": "",           # serverda yuklangan kanallar to'plami versiyasi
+    "seed_last": "",              # oxirgi avtomatik yangilanish natijasi
+    "seed_week": "",
+    "chat_auto": "Xabaringiz qabul qilindi! Kiddy Toys xodimlari tez orada javob beradi.",
 }
 
 

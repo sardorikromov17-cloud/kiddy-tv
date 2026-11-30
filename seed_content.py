@@ -50,26 +50,35 @@ ISLAMIC = [
     (PL + "PLys356tU5j5QkpZjE8cI8UP4SsYYCX668", "Tobeinlar hayotidan qissalar", "islamic", 7, 14, 60),
     (PL + "PLys356tU5j5S7uvHRVmrr5YExYqAMltVE", "Payg'ambarlar qissasi: Ibrohim", "islamic", 5, 14, 60),
 ]
+# 2-to'plam (2026-11-30): rasmiy o'zbekcha kanallar
+NEW_2 = [
+    ("https://www.youtube.com/@uzbekmultfilm", "Uzbek Multfilm", "cartoon", 3, 12, 80, False),
+    ("https://www.youtube.com/@TURBOZAURS_UZ", "Turbozavrlar", "cartoon", 3, 9, 60, True),
+    ("https://www.youtube.com/@AqlvoyChannel", "Aqlvoy — multfilmlar", "cartoon", 3, 10, 60, True),
+    ("https://www.youtube.com/@MurabboStudio", "Murabbo studio", "video", 2, 7, 40, True),
+]
 SKIP = re.compile(r"tizer|teaser|trailer|treyler|#shorts|anons|анонс|tez kunda|тез кунда|премьер|reklama", re.I)
 
 
-async def main(only=None, lists=None):
-    db = DB()
-    await db.connect()
+async def run_seed(db, lists, only=None, log=print, scale=1):
+    """Ro'yxatdagi kanal/pleylistlardan yangi videolarni qo'shadi (takrorlarni o'tkazib yuboradi).
+    Har bir yozuv: (url, papka, tur, yosh_min, yosh_max, limit[, serial_qilib_guruhlash=True])."""
     total = 0
-    for url, folder, kind, a, b, limit in (lists or CHANNELS):
+    for entry in lists:
+        url, folder, kind, a, b, limit = entry[:6]
+        group = entry[6] if len(entry) > 6 else True
         if only and only.lower() not in folder.lower():
             continue
         try:
             data = await fetch_list(url)
-        except ValueError as e:
-            print(f"[XATO] {folder}: {e}")
+        except Exception as e:
+            log(f"[XATO] {folder}: {e}")
             continue
         have = await db.existing_youtube_ids()
         row = await db.one("SELECT COALESCE(MAX(episode),0) m FROM content WHERE series=?", folder)
         ep = row["m"]
         items = [i for i in data["items"] if not SKIP.search(i["title"] or "")]
-        items = items[-limit:]  # eng yangi N ta (ro'yxat eskidan yangiga)
+        items = items[-int(limit * scale):]  # eng yangi N ta (ro'yxat eskidan yangiga)
         if kind == "islamic":  # multseriallarda 2 daqiqadan qisqasi — e'lon/anons
             items = [i for i in items if (i["minutes"] or 0) >= 3]
         added = 0
@@ -77,16 +86,24 @@ async def main(only=None, lists=None):
             if it["id"] in have:
                 continue
             minutes = it["minutes"] or 5
-            if minutes > 120:  # juda uzun jamlanmalar bolalar vaqti uchun mos emas
+            if minutes > 120 or (it["minutes"] and it["minutes"] < 1):  # juda uzun jamlanma yoki shorts
                 continue
             ep += 1
             await db.add_content(kind, it["title"] or f"{folder} {ep}", "youtube",
-                                 f"https://www.youtube.com/watch?v={it['id']}", None, a, b, minutes, folder, ep)
+                                 f"https://www.youtube.com/watch?v={it['id']}", None, a, b, minutes,
+                                 folder if group else None, ep if group else None)
             added += 1
         total += added
-        print(f"[OK] {folder}: {added} ta yangi (kanalda {len(data['items'])} ta)")
+        log(f"[OK] {folder}: {added} ta yangi (kanalda {len(data['items'])} ta)")
+    log(f"Jami qo'shildi: {total} ta")
+    return total
+
+
+async def main(only=None, lists=None):
+    db = DB()
+    await db.connect()
+    total = await run_seed(db, lists or CHANNELS, only)
     await db.close()
-    print(f"\nJami qo'shildi: {total} ta")
     return total
 
 

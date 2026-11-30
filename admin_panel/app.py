@@ -287,7 +287,20 @@ def create_app(db: DB, bot: Bot | None) -> FastAPI:
         if r := await guard(request, "content"):
             return r
         return await page(request, "import.html", "content", rec=RECOMMENDED, url=url, kind=kind, a=a, b=b,
+                          seed_last=await db.setting("seed_last"),
                           preview=None)
+
+    @app.post("/import/refresh")
+    async def import_refresh(request: Request, token: str = Form("")):
+        if r := await guard(request, "content", token):
+            return r
+        import content_jobs
+        if content_jobs.is_running():
+            flash(request, "Yangilash allaqachon ketyapti — bir necha daqiqadan keyin sahifani yangilang.")
+        else:
+            asyncio.create_task(content_jobs.refresh(db, bot, reason="admin paneldan"))
+            flash(request, "Yangilash boshlandi. 3–10 daqiqa davom etadi; tugagach botga xabar keladi.")
+        return go("/import")
 
     @app.post("/import/preview", response_class=HTMLResponse)
     async def import_preview(request: Request, token: str = Form(""), url: str = Form(...),
@@ -311,6 +324,7 @@ def create_app(db: DB, bot: Bot | None) -> FastAPI:
             previews.pop(k, None)
         new_n = sum(1 for i in data["items"] if not i["exists"])
         return await page(request, "import.html", "content", rec=RECOMMENDED, url=url, kind=kind, a=a, b=b,
+                          seed_last=await db.setting("seed_last"),
                           preview=data, key=key, new_n=new_n)
 
     @app.post("/import/save")

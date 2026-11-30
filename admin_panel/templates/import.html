@@ -2,6 +2,16 @@
 {% block content %}
 <div class="head"><a href="/content" class="btn ghost sm">« Kontent</a><h1>YouTube'dan import</h1></div>
 
+<section class="card" style="background:var(--cream);border-color:#F0E2D0">
+  <h2>Kanallardan avtomatik yangilash</h2>
+  <p class="muted" style="margin:6px 0 12px">Ulangan barcha kanal va pleylistlardagi yangi videolar qo'shiladi (borlari takrorlanmaydi). Har dushanba ertalab o'zi ham yangilanadi.</p>
+  <form method="post" action="/import/refresh" class="row">
+    <input type="hidden" name="token" value="{{ csrf }}">
+    <button class="btn" type="submit">Hozir yangilash</button>
+    <span class="muted">Oxirgi: {{ seed_last or 'hali yangilanmagan' }}</span>
+  </form>
+</section>
+
 <section class="card">
   <h2>Havola</h2>
   <p class="muted" style="margin:6px 0 14px">Bitta video, pleylist yoki butun kanal havolasini qo'ying. Ro'yxat chiqadi — keraklilarini belgilab qo'shasiz. Videolar yuklab olinmaydi, YouTube'dan ko'rsatiladi.</p>
