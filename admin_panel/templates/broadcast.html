@@ -6,11 +6,11 @@
   {% if status %}<div class="flash" style="margin-bottom:12px">Oxirgi yuborish: {{ status }}</div>{% endif %}
   <form method="post" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:12px" id="bcf">
     <input type="hidden" name="token" value="{{ csrf }}">
-    <label class="f">Matn<textarea name="text" rows="6" maxlength="3500" placeholder="Assalomu alaykum! Kiddy TV'ga yangi ertaklar qo'shildi..."></textarea></label>
+    <label class="f">Matn<textarea name="text" rows="6" maxlength="3500" placeholder="Assalomu alaykum! Kiddy TV'ga yangi ertaklar qo'shildi... (skrinshotni shu yerga Ctrl+V bilan qo'yish mumkin)"></textarea></label>
     <label class="f">Rasm, video, audio yoki fayl (ixtiyoriy, 45 MB gacha)
       <input type="file" name="file" id="bcfile" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.zip">
     </label>
-    <span class="muted" id="bcname" style="font-size:13px"></span>
+    <div id="bcname"></div>
     <p class="muted" style="margin:0;font-size:13px">Rasm yoki video bilan yuborilsa, matn uning ostida chiqadi (1000 belgigacha; uzunroq bo'lsa alohida xabar bo'lib ketadi).</p>
     <label class="row" style="gap:8px"><input type="checkbox" name="app_btn" value="1" checked style="width:auto;min-height:0"> Xabar ostiga «📺 Kiddy TV ni ochish» tugmasi qo'shilsin</label>
     <div class="row">
@@ -20,13 +20,7 @@
   </form>
 </section>
 <script>
-document.getElementById("bcfile").addEventListener("change", e=>{ const f = e.target.files[0];
-  const el = document.getElementById("bcname");
-  if (!f){ el.textContent = ""; return; }
-  const mb = f.size / 1048576;
-  el.textContent = "📎 " + f.name + " — " + (mb >= 1 ? mb.toFixed(1) + " MB" : Math.round(f.size/1024) + " KB") + (mb > 45 ? " — juda katta! 45 MB gacha bo'lsin" : "");
-  el.style.color = mb > 45 ? "#B3201B" : "";
-});
+attachPaste(document.querySelector("#bcf textarea"), document.getElementById("bcfile"), document.getElementById("bcname"));
 document.getElementById("bcf").addEventListener("submit", e=>{
   const t = e.target.querySelector("textarea").value.trim(), f = document.getElementById("bcfile").files[0];
   if (!t && !f){ e.preventDefault(); alert("Matn yozing yoki fayl tanlang"); return; }

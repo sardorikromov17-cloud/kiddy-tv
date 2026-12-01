@@ -285,6 +285,7 @@ async function vChat(){
   const ta = document.getElementById("ctxt");
   ta.addEventListener("input", ()=>{ ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; });
   document.getElementById("cimg").addEventListener("change", e=>{ const f = e.target.files[0]; if (f) chatSendImage(f); e.target.value = ""; });
+  ta.addEventListener("paste", e=>{ const it = [...((e.clipboardData||{}).items||[])].find(i=>i.kind==="file" && i.type.startsWith("image/")); if (it){ e.preventDefault(); chatSendImage(it.getAsFile()); } });
   try{ const r = await api("/api/chat"); chatAdd(r.msgs); }catch(e){ toast(e.message); }
   CHAT.t = setInterval(async ()=>{
     if (!document.getElementById("cth")){ clearInterval(CHAT.t); return; }

@@ -43,10 +43,10 @@
       <div class="thread" id="thread" aria-live="polite"></div>
       <form method="post" action="/chat/send" enctype="multipart/form-data" class="sendbox" id="sendf">
         <input type="hidden" name="token" value="{{ csrf }}"><input type="hidden" name="p" value="{{ p }}">
-        <textarea name="text" id="msgtxt" placeholder="Javob yozing... (Ctrl+Enter — yuborish)" maxlength="3500"></textarea>
+        <textarea name="text" id="msgtxt" placeholder="Javob yozing... Skrinshotni Ctrl+V bilan qo'ying. (Ctrl+Enter — yuborish)" maxlength="3500"></textarea>
         <label class="btn ghost" style="cursor:pointer">📎 Fayl<input type="file" name="file" id="msgfile" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.zip" style="display:none"></label>
         <button class="btn" type="submit" {{ 'disabled' if not bot_ok }}>Yuborish</button>
-        <span class="muted" id="fname" style="width:100%;font-size:13px"></span>
+        <div id="fname" style="width:100%"></div>
       </form>
       {% if not bot_ok %}<p class="flash err">Bot ulanmagan — javob yuborib bo'lmaydi.</p>{% endif %}
     {% else %}
@@ -83,7 +83,8 @@ setInterval(async ()=>{
 }, 5000);
 const ta = document.getElementById("msgtxt");
 ta.addEventListener("keydown", e=>{ if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) document.getElementById("sendf").requestSubmit(); });
-document.getElementById("msgfile").addEventListener("change", e=>{ const f = e.target.files[0]; document.getElementById("fname").textContent = f ? "📎 " + f.name + " (" + Math.round(f.size/1024) + " KB)" : ""; });
+document.getElementById("sendf").addEventListener("submit", e=>{ if (!ta.value.trim() && !document.getElementById("msgfile").files.length){ e.preventDefault(); } });
+attachPaste(ta, document.getElementById("msgfile"), document.getElementById("fname"));
 document.getElementById("sendf").addEventListener("submit", e=>{ const b = e.target.querySelector("button[type=submit]"); b.disabled = true; b.textContent = "Yuborilmoqda..."; });
 ta.focus();
 </script>

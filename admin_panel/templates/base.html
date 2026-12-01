@@ -69,6 +69,42 @@ code{font-family:ui-monospace,Menlo,monospace;font-weight:700;background:var(--b
 .empty{padding:30px;text-align:center;color:var(--muted)}
 @media(max-width:760px){.side{flex:1 1 100%;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:12px}.brand{padding:0 8px 0 0}.nav{display:flex;flex-wrap:wrap;gap:4px}.nav a{padding:8px 10px;font-size:13px}.nav svg{display:none}.me{margin:0 0 0 auto}}
 </style>
+<script>
+/* Skrinshot / rasmni matn maydoniga Ctrl+V (yoki sudrab tashlash) bilan biriktirish.
+   box: matn maydoni, input: <input type=file>, prev: oldindan ko'rish joyi */
+function attachPaste(box, input, prev){
+  if (!box || !input || !prev) return;
+  function show(){
+    const f = input.files[0]; prev.innerHTML = "";
+    if (!f) return;
+    const mb = f.size / 1048576, size = mb >= 1 ? mb.toFixed(1) + " MB" : Math.round(f.size/1024) + " KB";
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;align-items:center;gap:10px;margin-top:6px;padding:8px;border-radius:14px;background:#F3F5FA";
+    if (f.type.startsWith("image/")){
+      const im = document.createElement("img"); im.src = URL.createObjectURL(f); im.alt = "Biriktirilgan rasm";
+      im.style.cssText = "width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none"; wrap.appendChild(im);
+    }
+    const t = document.createElement("span"); t.textContent = "📎 " + f.name + " — " + size + (mb > 45 ? " (juda katta! 45 MB gacha)" : "");
+    t.style.cssText = "flex:1;font-size:13px;" + (mb > 45 ? "color:#B3201B" : "");
+    const x = document.createElement("button"); x.type = "button"; x.textContent = "✕"; x.setAttribute("aria-label", "Olib tashlash");
+    x.className = "btn ghost sm"; x.onclick = () => { input.value = ""; show(); };
+    wrap.append(t, x); prev.appendChild(wrap);
+  }
+  function put(file){
+    const ext = (file.type.split("/")[1] || "png").replace("jpeg", "jpg");
+    const named = file.name && file.name !== "image.png" ? file : new File([file], "skrinshot-" + new Date().toISOString().slice(0,19).replace(/[:T]/g, "-") + "." + ext, {type: file.type});
+    const dt = new DataTransfer(); dt.items.add(named); input.files = dt.files; show();
+  }
+  box.addEventListener("paste", e => {
+    const items = [...(e.clipboardData || {}).items || []];
+    const img = items.find(i => i.kind === "file" && i.type.startsWith("image/"));
+    if (img){ e.preventDefault(); put(img.getAsFile()); }
+  });
+  box.addEventListener("dragover", e => { e.preventDefault(); });
+  box.addEventListener("drop", e => { const f = e.dataTransfer && e.dataTransfer.files[0]; if (f){ e.preventDefault(); put(f); } });
+  input.addEventListener("change", show);
+}
+</script>
 </head>
 <body>
 {% if user %}
