@@ -12,7 +12,7 @@
   <p class="muted" style="margin:6px 0 10px">Kassa yoniga osib qo'ying. Ota-ona telefon kamerasi yoki ilovadagi «Do'kon QR» tugmasi bilan skanerlasa, bolaga <b>+{{ st.checkin_stars }} yulduz</b> ({{ st.checkin_days }} kunda bir marta).</p>
   <div style="max-width:280px;margin:0 auto">{{ svg|safe }}</div>
   <p class="muted" style="font-size:12px;word-break:break-all">{{ link }}</p>
-  <form method="post" action="/store/regenerate" onsubmit="return confirm('Eski QR ishlamay qoladi. Davom etasizmi?')"><input type="hidden" name="token" value="{{ csrf }}"><button class="btn ghost sm" type="submit">Yangi QR yaratish (eski rasmi tarqalib ketsa)</button></form>
+  <form method="post" action="/store/regenerate"><input type="hidden" name="token" value="{{ csrf }}"><button class="btn ghost sm" type="submit" data-confirm="Tasdiqlang: eski QR ishlamay qoladi ✓">Yangi QR yaratish (eski rasmi tarqalib ketsa)</button></form>
 </section>
 <section class="card">
   <h2>Do'kon ma'lumotlari</h2>

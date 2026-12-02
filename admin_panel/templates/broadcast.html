@@ -15,7 +15,7 @@
     <label class="row" style="gap:8px"><input type="checkbox" name="app_btn" value="1" checked style="width:auto;min-height:0"> Xabar ostiga «📺 Kiddy TV ni ochish» tugmasi qo'shilsin</label>
     <div class="row">
       <button class="btn ghost" type="submit" name="test" value="1" {{ 'disabled' if not bot_ok }}>Avval o'zimga sinab ko'rish</button>
-      <button class="btn" type="submit" {{ 'disabled' if not bot_ok }} onclick="return confirm('{{ total }} ta ota-onaga yuborilsinmi?')">Hammaga yuborish</button>
+      <button class="btn" type="submit" {{ 'disabled' if not bot_ok }} data-confirm="Tasdiqlang: {{ total }} ta ota-onaga yuborish ✓">Hammaga yuborish</button>
     </div>
   </form>
 </section>

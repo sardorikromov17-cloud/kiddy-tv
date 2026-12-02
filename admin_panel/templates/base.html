@@ -70,6 +70,18 @@ code{font-family:ui-monospace,Menlo,monospace;font-weight:700;background:var(--b
 @media(max-width:760px){.side{flex:1 1 100%;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:12px}.brand{padding:0 8px 0 0}.nav{display:flex;flex-wrap:wrap;gap:4px}.nav a{padding:8px 10px;font-size:13px}.nav svg{display:none}.me{margin:0 0 0 auto}}
 </style>
 <script>
+/* Tasdiqlash: data-confirm tugmasi birinchi bosilganda so'raydi, ikkinchi bosishda bajaradi
+   (brauzer confirm() oynasi ba'zi brauzerlarda, masalan ichki panelda, ishlamaydi) */
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-confirm]");
+  if (!b || b.disabled) return;
+  if (b.dataset.armed){ delete b.dataset.armed; return; }
+  e.preventDefault(); e.stopPropagation();
+  b.dataset.armed = "1"; b.dataset.orig = b.innerHTML; b.innerHTML = b.dataset.confirm;
+  b.style.background = "#E0312B"; b.style.color = "#fff"; b.style.borderColor = "#E0312B";
+  clearTimeout(b._t);
+  b._t = setTimeout(() => { delete b.dataset.armed; b.innerHTML = b.dataset.orig; b.style.background = ""; b.style.color = ""; b.style.borderColor = ""; }, 6000);
+}, true);
 /* Skrinshot / rasmni matn maydoniga Ctrl+V (yoki sudrab tashlash) bilan biriktirish.
    box: matn maydoni, input: <input type=file>, prev: oldindan ko'rish joyi */
 function attachPaste(box, input, prev){
