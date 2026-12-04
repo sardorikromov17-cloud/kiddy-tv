@@ -253,8 +253,45 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
             return err("auth", 401)
         import eng_words
         day, done = await db.eng_state(c["id"])
-        return {"ok": True, "day": day, "done": done, "words": eng_words.lesson(day),
-                "pool": [w[3] for w in eng_words.WORDS], "stars": int(await db.setting("eng_stars") or 0)}
+        td = await db.eng_topics_done(c["id"])
+        topics = [{"key": k, "title": t, "icon": i, "parts": eng_words.topic_parts(k), "done": len(td.get(k, ()))}
+                  for k, t, i, _ in eng_words.TOPICS]
+        return {"ok": True, "day": day, "done": done, "days": eng_words.DAYS, "words": eng_words.lesson(day),
+                "pool": [w[3] for w in eng_words.WORDS], "stars": int(await db.setting("eng_stars") or 0),
+                "topic_stars": int(await db.setting("eng_topic_stars") or 0), "topics": topics,
+                "total_words": len(eng_words.WORDS)}
+
+    @app.get("/api/eng/topic")
+    async def eng_topic(request: Request, key: str = "", part: int = 1):
+        p, c, _ = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        import eng_words
+        t = eng_words.topic(key)
+        if not t:
+            return err("Topilmadi", 404)
+        done = (await db.eng_topics_done(c["id"])).get(key, set())
+        words = eng_words.topic_lesson(key, part)
+        return {"ok": True, "key": key, "title": t[1], "icon": t[2], "parts": eng_words.topic_parts(key),
+                "done_parts": sorted(done), "part": part, "words": words or [],
+                "pool": [w[3] for w in eng_words.WORDS], "stars": int(await db.setting("eng_topic_stars") or 0)}
+
+    @app.post("/api/eng/topic/done")
+    async def eng_topic_done(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        import eng_words
+        d = await body(request)
+        key = str(d.get("key", ""))
+        try:
+            part, correct = int(d.get("part", 0) or 0), int(d.get("correct", 0) or 0)
+        except (TypeError, ValueError):
+            return err("Xato")
+        if not eng_words.topic_lesson(key, part):
+            return err("Topilmadi", 404)
+        stars = await db.eng_topic_finish(c["id"], key, part, correct)
+        return {"ok": True, "stars_added": stars, "stars": (await db.child(c["id"]))["stars"]}
 
     @app.post("/api/eng/done")
     async def eng_done(request: Request):

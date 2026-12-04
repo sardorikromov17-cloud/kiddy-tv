@@ -252,6 +252,15 @@ CREATE TABLE IF NOT EXISTS eng_done (
     stars INTEGER DEFAULT 0,
     PRIMARY KEY (child_id, day)
 );
+CREATE TABLE IF NOT EXISTS eng_topic (
+    child_id INTEGER NOT NULL,
+    topic TEXT NOT NULL,
+    part INTEGER NOT NULL,
+    correct INTEGER DEFAULT 0,
+    stars INTEGER DEFAULT 0,
+    date TEXT,
+    PRIMARY KEY (child_id, topic, part)
+);
 CREATE TABLE IF NOT EXISTS social_claims (
     parent_id INTEGER NOT NULL,
     net TEXT NOT NULL,               -- instagram / telegram / share:<kun>
@@ -386,6 +395,7 @@ DEFAULT_SETTINGS = {
     "tasks_bonus": "20",            # haftadagi barcha topshiriqni bajarganga
     "tasks_seed": "",
     "eng_stars": "2",               # ingliz tili: har to'g'ri javobga (kuniga bir dars)
+    "eng_topic_stars": "1",         # mavzu darsi birinchi marta o'tilganda har to'g'ri javobga
     "story_bonus": "25",            # do'konda story qilib kassirga ko'rsatganga
     "story_days": "7",              # necha kunda bir marta
     "bday_ask": "1",                # tug'ilgan kundan oldin Instagram tabrigi uchun ruxsat so'rash
@@ -1305,6 +1315,23 @@ class DB:
                        child_id, day, now().date().isoformat(), correct, stars)
         await self.add_stars(child_id, stars)
         return day, stars
+
+    async def eng_topics_done(self, child_id):
+        r = {}
+        for row in await self.all("SELECT topic, part FROM eng_topic WHERE child_id=?", child_id):
+            r.setdefault(row["topic"], set()).add(row["part"])
+        return r
+
+    async def eng_topic_finish(self, child_id, topic, part, correct):
+        """Mavzu qismi: yulduz faqat birinchi marta. -> qo'shilgan yulduz"""
+        if await self.one("SELECT 1 FROM eng_topic WHERE child_id=? AND topic=? AND part=?", child_id, topic, part):
+            return 0
+        correct = max(0, min(int(correct), 5))
+        stars = correct * int(await self.setting("eng_topic_stars") or 0)
+        await self.run("INSERT OR IGNORE INTO eng_topic (child_id, topic, part, correct, stars, date) VALUES (?,?,?,?,?,?)",
+                       child_id, topic, part, correct, stars, now().date().isoformat())
+        await self.add_stars(child_id, stars)
+        return stars
 
     # --- havola kuzatuvi ---
     async def set_source(self, tg_id, code):

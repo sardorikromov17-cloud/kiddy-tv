@@ -166,7 +166,7 @@ function render(){
   if (!ME) return;
   if (!ME.active && name!=="addchild"){ VIEW=[["addchild",true]]; }
   const cur = VIEW[VIEW.length-1];
-  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, shopstory:vShopStory, tasks:vTasks, eng:vEng, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
+  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, shopstory:vShopStory, tasks:vTasks, eng:vEng, engtopic:vEngTopic, engday:vEngDay, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
   fn(...(Array.isArray(cur)?cur.slice(1):[]));
 }
 
@@ -587,58 +587,114 @@ async function taskDone(id){
 }
 
 // ---------- ingliz tili ----------
-let ENG = null;
+let ENG = null, ENGHUB = null;
 function say(w){ try{ const u = new SpeechSynthesisUtterance(w); u.lang = "en-US"; u.rate = .8; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
 async function vEng(){
+  ENGHUB = null;
   $app.innerHTML = kidHead("Ingliz tili") + `<div class="pad" id="eng"><div class="empty">Yuklanmoqda...</div></div>`;
   let r; try{ r = await api("/api/eng"); }catch(e){ return toast(e.message); }
-  ENG = {...r, i:0, phase:"learn", correct:0, practice:r.done};
+  ENGHUB = r;
+  const box = document.getElementById("eng"); if (!box) return;
+  const learned = Math.min((r.day - (r.done ? 0 : 1)) * 5, r.total_words);
+  box.innerHTML = `<div style="display:flex;flex-direction:column;gap:16px">
+    <button class="banner" style="background:linear-gradient(120deg,#E1EAFF,#FFF4E6);padding:16px" onclick="go('engday')">
+      <span style="width:64px;height:64px;border-radius:20px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:36px">${r.done?"✅":"📅"}</span>
+      <span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:18px">Bugungi dars · ${r.day}-dars</b>
+      <span class="muted" style="font-size:14px">${r.done ? "O'tildi! Ertaga yangi 5 so'z. Takrorlash mumkin" : `5 ta yangi so'z · to'g'ri javobga +${r.stars} yulduz`}</span>
+      <span style="font-size:13px;font-weight:700;color:#2F55B4">O'rganilgan: ${learned} / ${r.total_words} so'z</span></span></button>
+    <div><div class="sec-h"><h2>Mavzular</h2><span class="muted" style="font-size:13px;font-weight:700">Har qismga +${r.topic_stars} ${STAR(14)} to'g'ri javobga</span></div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">${r.topics.map(t=>`<button onclick="go('engtopic','${t.key}')" style="background:${t.done>=t.parts?"var(--green-l)":"#fff"};border:2px solid #E3E8F2;border-radius:22px;padding:12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;font-family:inherit;color:inherit">
+      <span style="font-size:34px;line-height:1">${t.icon}</span><b style="font-size:15px;line-height:1.2">${esc(t.title)}</b>
+      <span style="width:100%;height:6px;border-radius:3px;background:#E3E8F2;overflow:hidden"><span style="display:block;height:100%;width:${Math.round(t.done*100/t.parts)}%;background:#3DAA3A"></span></span>
+      <span class="muted" style="font-size:12px;font-weight:700">${t.done} / ${t.parts} qism</span></button>`).join("")}</div></div>
+  </div>`;
+}
+async function vEngDay(){
+  if (!ENGHUB){ try{ ENGHUB = await api("/api/eng"); }catch(e){ return toast(e.message); } }
+  engDaily();
+}
+function engDaily(){
+  const r = ENGHUB; if (!r) return;
+  ENG = {mode:"daily", title:`${r.day}-dars`, words:r.words, pool:r.pool, stars:r.stars, i:0, phase:"learn", correct:0, practice:r.done};
+  $app.innerHTML = kidHead("Bugungi dars") + `<div class="pad" id="engl"></div>`; drawEng();
+}
+async function vEngTopic(){
+  const key = (VIEW[VIEW.length-1]||[])[1];
+  $app.innerHTML = kidHead("Mavzu") + `<div class="pad" id="engl"><div class="empty">Yuklanmoqda...</div></div>`;
+  let r; try{ r = await api("/api/eng/topic?key=" + encodeURIComponent(key) + "&part=1"); }catch(e){ return toast(e.message); }
+  const h = document.querySelector(".head h1"); if (h) h.textContent = r.title;
+  const box = document.getElementById("engl"); if (!box) return;
+  const parts = Array.from({length:r.parts}, (_,k)=>k+1);
+  box.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
+    <div style="background:var(--orange-l);border-radius:24px;padding:16px;display:flex;align-items:center;gap:14px"><span style="font-size:48px;line-height:1">${r.icon}</span><span><b style="font-size:19px">${esc(r.title)}</b><br><span class="muted" style="font-size:14px;font-weight:700">${r.done_parts.length} / ${r.parts} qism o'tildi</span></span></div>
+    ${parts.map(n=>{ const ok = r.done_parts.includes(n); return `<button onclick="engPart('${key}',${n})" style="display:flex;align-items:center;gap:12px;background:${ok?"var(--green-l)":"#fff"};border:2px solid #E3E8F2;border-radius:20px;padding:14px;font-family:inherit;color:inherit;text-align:left"><span style="width:44px;height:44px;border-radius:14px;background:${ok?"#3DAA3A":"#2F55B4"};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;flex:none">${ok?"✓":n}</span><span style="flex:1"><b style="font-size:16px">${n}-qism</b><br><span class="muted" style="font-size:13px;font-weight:700">${ok?"O'tildi · takrorlash":`5 so'z · +${r.stars*5} yulduzgacha`}</span></span></button>`; }).join("")}
+  </div>`;
+}
+async function engPart(key, part){
+  let r; try{ r = await api("/api/eng/topic?key=" + encodeURIComponent(key) + "&part=" + part); }catch(e){ return toast(e.message); }
+  ENG = {mode:"topic", key, part, title:`${r.title} · ${part}-qism`, words:r.words, pool:r.pool, stars:r.stars, i:0, phase:"learn", correct:0, practice:r.done_parts.includes(part)};
   drawEng();
 }
 function drawEng(){
-  const box = document.getElementById("eng"); if (!box || !ENG) return;
+  const box = document.getElementById("engl"); if (!box || !ENG) return;
   const w = ENG.words[ENG.i];
   const bar = `<div style="display:flex;gap:6px" aria-label="${ENG.i+1}-so'z, jami ${ENG.words.length}">${ENG.words.map((_,k)=>`<span style="flex:1;height:8px;border-radius:4px;background:${k<ENG.i?"#3DAA3A":k===ENG.i?"#2F55B4":"#E3E8F2"}"></span>`).join("")}</div>`;
-  const head = `<div style="display:flex;justify-content:space-between;align-items:center;font-weight:800"><span>${ENG.day}-dars${ENG.practice?" · takrorlash":""}</span><span class="muted" style="font-size:14px">${ENG.practice?"Yulduz ertaga":`To'g'ri javobga +${ENG.stars} ${STAR(16)}`}</span></div>`;
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:800"><span>${esc(ENG.title)}${ENG.practice?" · takrorlash":""}</span><span class="muted" style="font-size:13px;white-space:nowrap">${ENG.practice||!ENG.stars?"":`+${ENG.stars} ${STAR(14)}`}</span></div>`;
+  const pic = p => /^\d+$/.test(p) ? `<b style="font-size:64px;color:#2F55B4">${p}</b>` : p;
+  const sayBtn = (big) => `onclick="say('${w ? w.en.replace(/'/g,"") : ""}')"`;
   if (ENG.phase === "learn"){
     box.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">${head}${bar}
-      <div style="background:var(--orange-l);border-radius:28px;padding:22px;display:flex;flex-direction:column;align-items:center;gap:8px">
-        <div style="width:170px;height:170px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:96px;line-height:1">${w.pic}</div>
-        <div style="font-size:44px;font-weight:900">${esc(w.en)}</div>
+      <div style="background:var(--orange-l);border-radius:28px;padding:22px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">
+        <div style="width:170px;height:170px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:96px;line-height:1">${pic(w.pic)}</div>
+        <div style="font-size:${w.en.length>12?32:44}px;font-weight:900">${esc(w.en)}</div>
         <div style="font-size:18px;font-weight:700;color:#4A5580">[${esc(w.tr)}] · ${esc(w.uz)}</div>
-        <button class="btn" style="width:auto;padding:0 24px" onclick="say('${w.en.replace(/'/g,"")}')">${ico("M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14","#fff",22)} Eshitish</button>
+        <button class="btn" style="width:auto;padding:0 24px" ${sayBtn()}>${ico("M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14","#fff",22)} Eshitish</button>
       </div>
       <button class="btn green" onclick="engQuiz()">Tushundim — tekshiramiz</button></div>`;
     say(w.en);
   } else if (ENG.phase === "quiz"){
     box.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">${head}${bar}
       <p style="margin:6px 0 0;font-size:20px;font-weight:900;text-align:center">Qaysi biri «${esc(w.en)}»?</p>
-      <button class="btn ghost" style="width:auto;align-self:center" onclick="say('${w.en.replace(/'/g,"")}')">${ico("M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 010 7","#1F2A6B",20)} Yana eshitish</button>
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${ENG.opts.map((o,k)=>`<button aria-label="Variant ${k+1}" onclick="engPick(${k})" style="height:104px;border:2px solid #E3E8F2;border-radius:22px;background:#fff;font-size:56px;line-height:1">${o}</button>`).join("")}</div></div>`;
+      <button class="btn ghost" style="width:auto;align-self:center" ${sayBtn()}>${ico("M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 010 7","#1F2A6B",20)} Yana eshitish</button>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${ENG.opts.map((o,k)=>`<button aria-label="Variant ${k+1}" onclick="engPick(${k})" style="height:104px;border:2px solid #E3E8F2;border-radius:22px;background:#fff;font-size:56px;line-height:1;font-family:inherit">${/^\d+$/.test(o)?`<b style="font-size:40px;color:#2F55B4">${o}</b>`:o}</button>`).join("")}</div></div>`;
   } else {
     box.innerHTML = `<div style="display:flex;flex-direction:column;gap:16px;align-items:center;text-align:center;padding-top:20px">
       <div style="font-size:80px;line-height:1">🎉</div>
       <h2 style="margin:0">${ENG.correct} / ${ENG.words.length} to'g'ri!</h2>
-      <p style="margin:0;font-weight:700">${ENG.gained ? `+${ENG.gained} yulduz oldingiz!` : ENG.practice ? "Bugungi yulduz olingan. Ertaga yangi so'zlar!" : "Ertaga yangi 5 ta so'z!"}</p>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">${ENG.words.map(x=>`<span style="background:var(--soft);border-radius:99px;padding:6px 12px;font-weight:700">${x.pic} ${esc(x.en)} — ${esc(x.uz)}</span>`).join("")}</div>
-      <button class="btn" onclick="ENG.i=0;ENG.correct=0;ENG.phase='learn';ENG.practice=true;drawEng()">Yana takrorlash</button>
-      <button class="btn ghost" onclick="back()">Bosh sahifa</button></div>`;
+      <p style="margin:0;font-weight:700">${ENG.gained ? `+${ENG.gained} yulduz oldingiz!` : ENG.practice ? "Takrorlash uchun barakalla!" : ENG.mode==="daily" ? "Ertaga yangi 5 ta so'z!" : "Barakalla!"}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">${ENG.words.map(x=>`<span style="background:var(--soft);border-radius:99px;padding:6px 12px;font-weight:700">${/^\d+$/.test(x.pic)?x.pic:x.pic} ${esc(x.en)} — ${esc(x.uz)}</span>`).join("")}</div>
+      ${ENG.mode==="topic" ? `<button class="btn green" onclick="engNext()">Keyingi qism</button>` : ""}
+      <button class="btn ${ENG.mode==="topic"?"ghost":""}" onclick="ENG.i=0;ENG.correct=0;ENG.phase='learn';ENG.practice=true;drawEng()">Yana takrorlash</button>
+      <button class="btn ghost" onclick="back()">Orqaga</button></div>`;
   }
+}
+function engNext(){
+  if (!ENG || ENG.mode !== "topic") return;
+  const t = (ENGHUB && ENGHUB.topics || []).find(x=>x.key===ENG.key);
+  const parts = t ? t.parts : ENG.part;
+  if (ENG.part < parts) engPart(ENG.key, ENG.part + 1); else { toast("Mavzu tugadi! Barakalla!"); back(); }
 }
 function engQuiz(){
   const w = ENG.words[ENG.i];
-  const others = ENG.pool.filter(p=>p!==w.pic).sort(()=>Math.random()-.5).slice(0,2);
+  const others = [...new Set(ENG.pool)].filter(p=>p!==w.pic).sort(()=>Math.random()-.5).slice(0,2);
   ENG.opts = [w.pic, ...others].sort(()=>Math.random()-.5);
   ENG.phase = "quiz"; drawEng();
 }
 async function engPick(k){
   const w = ENG.words[ENG.i];
-  if (ENG.opts[k] === w.pic){ ENG.correct++; haptic("heavy"); toast(ENG.practice ? "To'g'ri!" : `To'g'ri! +${ENG.stars} yulduz`); }
+  if (ENG.opts[k] === w.pic){ ENG.correct++; haptic("heavy"); toast(ENG.practice || !ENG.stars ? "To'g'ri!" : `To'g'ri! +${ENG.stars} yulduz`); }
   else { haptic(); toast(`Bu «${w.en}» emas. To'g'risi: ${w.pic}`); }
   ENG.i++;
   if (ENG.i < ENG.words.length){ ENG.phase = "learn"; return drawEng(); }
   ENG.phase = "end"; ENG.gained = 0;
-  if (!ENG.practice){ try{ const r = await api("/api/eng/done", {correct: ENG.correct}); ENG.gained = r.stars_added; if (ME.active) ME.active.stars = r.stars; }catch(e){} }
+  if (!ENG.practice){
+    try{
+      const r = ENG.mode === "daily" ? await api("/api/eng/done", {correct: ENG.correct})
+        : await api("/api/eng/topic/done", {key: ENG.key, part: ENG.part, correct: ENG.correct});
+      ENG.gained = r.stars_added; if (ME.active) ME.active.stars = r.stars;
+      if (ENGHUB && ENG.mode === "topic"){ const t = ENGHUB.topics.find(x=>x.key===ENG.key); if (t && t.done < t.parts) t.done++; }
+    }catch(e){}
+  }
   drawEng();
 }
 

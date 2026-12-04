@@ -32,7 +32,7 @@
 
 <section class="card">
   <h2>Ingliz tili mini-darslari</h2>
-  <p class="muted" style="margin:6px 0 12px">Har kuni 5 ta yangi so'z: rasm, talaffuz (telefon ovozi bilan), o'zbekcha tarjima va kichik test. Kuniga bitta dars uchun yulduz beriladi, takrorlash bepul. 90 ta so'z (18 dars), keyin boshidan takrorlanadi.</p>
+  <p class="muted" style="margin:6px 0 12px">Har kuni 5 ta yangi so'z: rasm, talaffuz (telefon ovozi bilan), o'zbekcha tarjima va kichik test. Kuniga bitta kunlik dars uchun yulduz beriladi. Bundan tashqari 23 ta mavzu (mevalar, hayvonlar, sonlar, kiyimlar, harakatlar, iboralar...) — 326 ta so'z, 74 ta qism: bola istalgan vaqtda o'tadi, har qism uchun yulduz birinchi marta beriladi. Takrorlash cheksiz.</p>
   <p style="margin:0"><b>{{ eng.n }}</b> ta dars o'tildi, <b>{{ eng.k }}</b> ta bola — oxirgi 7 kunda.</p>
 </section>
 
@@ -41,7 +41,8 @@
   <form method="post" action="/tasks/settings" class="form">
     <input type="hidden" name="token" value="{{ csrf }}">
     <label class="f">Haftadagi hamma topshiriq uchun bonus<input name="tasks_bonus" type="number" min="0" max="200" value="{{ st.tasks_bonus }}"></label>
-    <label class="f">Ingliz tili: har to'g'ri javobga yulduz<input name="eng_stars" type="number" min="0" max="20" value="{{ st.eng_stars }}"></label>
+    <label class="f">Ingliz tili (kunlik dars): har to'g'ri javobga<input name="eng_stars" type="number" min="0" max="20" value="{{ st.eng_stars }}"></label>
+    <label class="f">Ingliz tili (mavzu qismi): har to'g'ri javobga<input name="eng_topic_stars" type="number" min="0" max="20" value="{{ st.eng_topic_stars }}"></label>
     <button class="btn" type="submit">Saqlash</button>
   </form>
 </section>

@@ -523,7 +523,7 @@ def register(app, db, bot, page, guard, flash, go):
         form = await request.form()
         if r := await guard(request, "tasks", form.get("token", "")):
             return r
-        for key, hi in (("tasks_bonus", 200), ("eng_stars", 20)):
+        for key, hi in (("tasks_bonus", 200), ("eng_stars", 20), ("eng_topic_stars", 20)):
             v = str(form.get(key, "")).strip()
             if v.isdigit():
                 await db.set_setting(key, str(min(int(v), hi)))
