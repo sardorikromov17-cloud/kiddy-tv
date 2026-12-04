@@ -114,6 +114,11 @@ def create_miniapp(db: DB, bot: Bot | None, token: str) -> FastAPI:
         return FileResponse(os.path.join(os.path.dirname(HERE), "assets", "logo.png"),
                             headers={"Cache-Control": "max-age=86400"})
 
+    @app.get("/api/store.jpg")
+    async def store_jpg():
+        return FileResponse(os.path.join(os.path.dirname(HERE), "assets", "store.jpg"),
+                            headers={"Cache-Control": "max-age=86400"})
+
     # ---------- profil ----------
     @app.get("/api/me")
     async def me(request: Request):

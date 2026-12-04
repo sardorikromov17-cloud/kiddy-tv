@@ -80,6 +80,42 @@ async def main():
           "haftaning rasmi: +30 va xabar", bot.sent)
     await c.post(f"/contest/{cid}/weekart", data={"token": t})
     check((await db.child(ali))["stars"] == before + 30, "ikkinchi marta bonus yo'q")
+    # havolalar va bio
+    r = await c.get("/social")
+    t = token(r.text)
+    check("Instagram bio sahifasi" in H(r) and "start=s_bio" in H(r), "bio havolasi ro'yxatda")
+    r = await c.post("/social/link/add", data={"token": t, "code": "IG Kokand", "title": "Bio"})
+    check("start=s_ig_kokand" in H(r), "havola yaratildi", H(r)[:300])
+    c2 = httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(db, bot)), base_url="http://t")
+    r = await c2.get("/bio")
+    check(r.status_code == 200 and "start=s_bio" in r.text and "instagram.com/kiddytoys_uz" in r.text, "bio sahifa ochiq", r.text[:300])
+    check("Konkurs: LEGO" not in r.text, "yakunlangan konkurs bio'da yo'q")
+
+    # story kodi kassada
+    await db.run("INSERT INTO story_codes (code, parent_id, child_id, created_at) VALUES ('ST-1234',111,?,?)",
+                 ali, dbm.iso(dbm.now()))
+    r = await c.get("/gifts")
+    check("Story qildi" in H(r), "sovg'alar sahifasida story formasi")
+    bot.sent.clear()
+    before = (await db.child(ali))["stars"]
+    r = await c.post("/story/approve", data={"token": token(r.text), "code": "st-1234"})
+    check("Tasdiqlandi: Ali" in H(r) and (await db.child(ali))["stars"] == before + 25 and bot.sent, "story tasdiqlandi")
+    r = await c.post("/story/approve", data={"token": t, "code": "ST-1234"})
+    check("allaqachon" in H(r), "takror tasdiq yo'q")
+
+    # tug'ilgan kun posti
+    await db.run("INSERT INTO bday_posts (child_id, year, parent_id, status, photo, created_at) VALUES (?,?,?,?,?,?)",
+                 ali, 2027, 111, "photo", "PH1", dbm.iso(dbm.now()))
+    r = await c.get("/social")
+    check("Ali tabrigi" in H(r) and "Joylandi" in H(r), "tug'ilgan kun ro'yxatda")
+    r = await c.get(f"/bday/{ali}/2027.png")
+    check(r.status_code == 200 and r.content[:4] == b"\x89PNG", "tabrik rasmi yasaldi")
+    bot.sent.clear()
+    await c.post(f"/bday/{ali}/2027/done", data={"token": t})
+    check((await db.one("SELECT status FROM bday_posts WHERE child_id=?", ali))["status"] == "done" and bot.sent,
+          "joylandi, oilaga xabar")
+    r = await c.get("/social/reyting.png")
+    check(r.status_code == 200 and r.content[:4] == b"\x89PNG", "reyting muqovasi yasaldi")
     print("HAMMASI OK")
 
 asyncio.run(main())

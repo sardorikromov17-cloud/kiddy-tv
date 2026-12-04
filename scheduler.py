@@ -60,6 +60,34 @@ async def birthdays(bot: Bot, db: DB):
             logging.warning("Tabrik yuborilmadi %s: %s", c["parent_id"], e)
 
 
+async def bday_ask(bot: Bot, db: DB):
+    """Ertaga tug'ilgan kun: ota-onadan Instagram'da tabriklash uchun ruxsat so'raymiz (bir marta). 11:00 dan."""
+    n = now()
+    if n.hour < 11 or await db.setting("bday_ask") != "1" or not await db.main_insta():
+        return
+    from datetime import timedelta
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    tm = n + timedelta(days=1)
+    for c in await db.all("SELECT * FROM children WHERE substr(birth_date,6,5)=?", tm.strftime("%m-%d")):
+        if await db.one("SELECT 1 FROM bday_posts WHERE child_id=? AND year=?", c["id"], tm.year):
+            continue
+        await db.run("INSERT OR IGNORE INTO bday_posts (child_id, year, parent_id, created_at) VALUES (?,?,?,?)",
+                     c["id"], tm.year, c["parent_id"], n.strftime("%Y-%m-%d %H:%M:%S"))
+        age = age_of(c["birth_date"], tm.date())
+        kb_ = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="Ha, roziman", callback_data=f"bday:yes:{c['id']}"),
+            InlineKeyboardButton(text="Yo'q, rahmat", callback_data=f"bday:no:{c['id']}")]])
+        try:
+            await bot.send_message(
+                c["parent_id"],
+                f"🎂 Ertaga {c['name']}ning tug'ilgan kuni ({age} yosh)!\n\nUni Instagram sahifamizda tabriklasak "
+                "maylimi? Rozi bo'lsangiz, rasmini yuborasiz. Postda faqat ismi va yoshi yoziladi, "
+                "familiya va manzil yozilmaydi.", reply_markup=kb_)
+        except Exception as e:
+            logging.warning("Tug'ilgan kun so'rovi yuborilmadi %s: %s", c["parent_id"], e)
+        await asyncio.sleep(0.05)
+
+
 async def reminders(bot: Bot, db: DB):
     """Kupon / sovg'a kodi muddati tugashidan oldin ota-onaga eslatma (bir marta). 10:00 dan keyin."""
     n = now()
@@ -108,6 +136,7 @@ async def run_scheduler(bot: Bot, db: DB):
         try:
             await weekly_reports(bot, db)
             await birthdays(bot, db)
+            await bday_ask(bot, db)
             await reminders(bot, db)
             await weekly_content(bot, db)
         except Exception:

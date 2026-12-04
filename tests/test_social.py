@@ -95,6 +95,16 @@ async def main():
         _t.time = real
     r = (await c.post("/api/giveaway/join", json={}, headers=H)).json()
     check(r["ok"] and r["n"] == 1, "konkursga qo'shildi")
+    s = (await c.get("/api/social", headers=H)).json()
+    check(s["give"]["tickets"] == 1 and s["give"]["friends"] == [], "1 ta chipta")
+    # do'st konkurs vaqtida keldi va bolasini qo'shdi -> +1 chipta
+    await db.run("UPDATE giveaways SET created_at=?", dbm.iso(dbm.now() - __import__("datetime").timedelta(minutes=5)))
+    await db.register_referral(601, "Dilnoza Karimova", db.ref_code(501))
+    await db.add_child(601, "Madina", "2020-02-02")
+    await db.settle_referral(601)
+    s = (await c.get("/api/social", headers=H)).json()
+    check(s["give"]["tickets"] == 2 and s["give"]["friends"][0] == {"name": "Dilnoza", "child": "Madina"},
+          "do'st uchun +1 chipta", s["give"])
     await c.post("/api/giveaway/join", json={}, headers=H)
     check((await db.one("SELECT COUNT(*) c FROM giveaway_entries"))["c"] == 1, "bir oila bir marta")
     g = await db.giveaway_active()
@@ -102,6 +112,31 @@ async def main():
     check(w["parent_id"] == 501, "g'olib aniqlandi")
     s = (await c.get("/api/social", headers=H)).json()
     check(s["give"]["winner"] == "Ali" and s["give"]["me_won"], "g'olib ilovada ko'rinadi", s["give"])
+
+    # do'konda story kodi
+    r = (await c.get("/api/storycode", headers=H)).json()
+    check(r["code"].startswith("ST-") and r["bonus"] == 25, "story kodi berildi", r)
+    check((await c.get("/api/storycode", headers=H)).json()["code"] == r["code"], "kod o'zgarmaydi")
+    st, row = await db.story_approve(r["code"].replace("ST-", ""), "kassir1")
+    check(st == "ok" and row["stars"] == 25, "kassir tasdiqladi (+25)")
+    check((await db.story_approve(r["code"], "kassir1"))[0] == "used", "ikki marta tasdiqlanmaydi")
+    r2 = (await c.get("/api/storycode", headers=H)).json()
+    check(r2["code"] is None and r2["next"], "bir haftada bir marta", r2)
+
+    # havola kuzatuvi
+    await db.run("INSERT INTO track_links (code, title) VALUES ('ig_kokand','test')")
+    await db.ensure_parent(901, "Yangi")
+    await db.set_source(901, "ig_kokand")
+    await db.set_source(901, "bio")
+    await db.set_source(902, "yoq")
+    st = {r["code"]: (r["came"], r["kids"]) for r in await db.track_stats()}
+    check(st["ig_kokand"] == (1, 0) and st["bio"] == (0, 0), "manba bir marta yoziladi", st)
+    await db.add_child(901, "Bek", "2019-01-01")
+    check({r["code"]: r["kids"] for r in await db.track_stats()}["ig_kokand"] == 1, "bola qo'shgani sanaldi")
+
+    # haftalik reyting
+    top = await db.week_top()
+    check(top[0]["name"] == "Ali" and top[0]["w"] > 0, "haftalik reytingda birinchi", [dict(t) for t in top])
 
     # maxfiy so'z
     await db.run("INSERT INTO secret_words (word, stars) VALUES ('QORBOBO', 10)")

@@ -8,7 +8,8 @@ import tempfile
 
 from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from fastapi import File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
+from fastapi.templating import Jinja2Templates
 
 import config
 from db import now
@@ -17,6 +18,7 @@ URL_RE = re.compile(r"^https://\S+$")
 
 
 def register(app, db, bot, page, guard, flash, go):
+    pub_tpl = Jinja2Templates(directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates"))
 
     async def save_image(file: UploadFile | None, url: str) -> str | None:
         """Rasm: yuklangan fayl Telegram'ga saqlanadi (file_id) yoki https havola."""
@@ -148,16 +150,134 @@ def register(app, db, bot, page, guard, flash, go):
                   "Bepul, reklamasiz — Telegram'da @kiddytvbot", "Yulduzlarni Kiddy Toys do'konida sovg'aga almashtiring!"]
         return "\n".join(lines)
 
+    bot_user = {"u": ""}
+
+    async def bot_username():
+        if not bot_user["u"] and bot:
+            try:
+                bot_user["u"] = (await bot.me()).username
+            except Exception:
+                pass
+        return bot_user["u"] or "kiddytvbot"
+
     @app.get("/social", response_class=HTMLResponse)
     async def social_page(request: Request):
         if r := await guard(request, "social"):
             return r
         accs = await db.social_accounts(only_active=False)
+        gives = [dict(g) | {"tickets": await db.giveaway_total_tickets(g["id"])} for g in await db.giveaways()]
+        bdays = await db.all("SELECT b.*, c.name, c.birth_date FROM bday_posts b JOIN children c ON c.id=b.child_id "
+                             "WHERE b.status IN ('photo','done') ORDER BY b.created_at DESC LIMIT 20")
+        top = [t for t in await db.week_top() if t["w"] > 0]
         return await page(request, "social.html", "social", rows=await db.insta_posts(only_active=False),
                           accs=accs, acc_names={a["id"]: a["handle"] for a in accs}, nets=NETS,
                           acc_stats=await db.account_stats(), st=await db.settings(), stats=await db.social_stats(),
-                          words=await db.secret_words(), gives=await db.giveaways(), weekly=await weekly_text(),
-                          today=now().strftime("%Y-%m-%d"))
+                          words=await db.secret_words(), gives=gives, weekly=await weekly_text(),
+                          today=now().strftime("%Y-%m-%d"), links=await db.track_stats(), bot_user=await bot_username(),
+                          bdays=bdays, top=top, base=str(request.base_url).rstrip("/").replace("http://", "https://"))
+
+    # --- kuzatiladigan havolalar ---
+    @app.post("/social/link/add")
+    async def link_add(request: Request, token: str = Form(""), code: str = Form(...), title: str = Form("")):
+        if r := await guard(request, "social", token):
+            return r
+        c = re.sub(r"[^a-z0-9_]", "", code.strip().lower().replace("-", "_").replace(" ", "_"))[:40]
+        if len(c) < 2:
+            flash(request, "Havola nomi kamida 2 ta lotin harf yoki raqam bo'lsin (masalan: ig_kokand).", "err")
+            return go("/social")
+        if await db.one("SELECT 1 FROM track_links WHERE code=?", c):
+            flash(request, "Bu nom band.", "err")
+            return go("/social")
+        await db.run("INSERT INTO track_links (code, title, created_at) VALUES (?,?,?)", c, title.strip()[:80] or None,
+                     now().strftime("%Y-%m-%d %H:%M:%S"))
+        flash(request, f"Havola tayyor: t.me/{await bot_username()}?start=s_{c}")
+        return go("/social")
+
+    @app.post("/social/link/{lid}/delete")
+    async def link_delete(request: Request, lid: int, token: str = Form("")):
+        if r := await guard(request, "social", token):
+            return r
+        await db.run("DELETE FROM track_links WHERE id=? AND code!='bio'", lid)
+        return go("/social")
+
+    # --- tug'ilgan kun posti ---
+    @app.get("/bday/{cid}/{year}.png")
+    async def bday_png(request: Request, cid: int, year: int):
+        if await guard(request, "social"):
+            return Response(status_code=403)
+        b = await db.one("SELECT b.*, c.name, c.birth_date FROM bday_posts b JOIN children c ON c.id=b.child_id "
+                         "WHERE b.child_id=? AND b.year=?", cid, year)
+        if not b:
+            return Response(status_code=404)
+        photo = None
+        if b["photo"] and bot:
+            try:
+                f = await bot.get_file(b["photo"])
+                photo = (await bot.download_file(f.file_path)).read()
+            except Exception as e:
+                logging.warning("Tug'ilgan kun rasmi olinmadi: %s", e)
+        import imagegen
+        from datetime import date as _d
+        bd = _d.fromisoformat(b["birth_date"])
+        age = year - bd.year
+        data = imagegen.bday_image(photo, b["name"], age, await db.main_insta())
+        return Response(data, media_type="image/png",
+                        headers={"Content-Disposition": f'inline; filename="tugilgan-kun-{cid}.png"'})
+
+    @app.post("/bday/{cid}/{year}/done")
+    async def bday_done(request: Request, cid: int, year: int, token: str = Form("")):
+        if r := await guard(request, "social", token):
+            return r
+        b = await db.one("SELECT * FROM bday_posts WHERE child_id=? AND year=?", cid, year)
+        if b and b["status"] == "photo":
+            await db.run("UPDATE bday_posts SET status='done' WHERE child_id=? AND year=?", cid, year)
+            ig = await db.main_insta()
+            c = await db.child(cid)
+            await notify(b["parent_id"], f"🎉 {c['name'] if c else 'Farzandingiz'}ning tabrigi Instagram sahifamizda chiqdi"
+                                         + (f": instagram.com/{ig}" if ig else "") + "\nDo'stlaringizga ulashing!")
+        return go("/social")
+
+    # --- haftalik reyting muqovasi ---
+    @app.get("/social/reyting.png")
+    async def week_png(request: Request):
+        if await guard(request, "social"):
+            return Response(status_code=403)
+        import imagegen
+        from datetime import timedelta as _td
+        top = [(t["name"], t["w"]) for t in await db.week_top() if t["w"] > 0]
+        oy = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"]
+        a, b = now() - _td(days=6), now()
+        period = f"{a.day}–{b.day} {oy[b.month - 1]}" if a.month == b.month else f"{a.day} {oy[a.month - 1]} – {b.day} {oy[b.month - 1]}"
+        data = imagegen.week_image(top, period, await bot_username())
+        return Response(data, media_type="image/png", headers={"Content-Disposition": 'inline; filename="haftalik-reyting.png"'})
+
+    # --- do'konda story: kassir tasdiqlaydi ---
+    @app.post("/story/approve")
+    async def story_approve(request: Request, token: str = Form(""), code: str = Form("")):
+        if r := await guard(request, "gifts", token):
+            return r
+        sid = request.session.get("staff_id")
+        staff = await db.one("SELECT username FROM staff WHERE id=?", sid) if sid else None
+        st, row = await db.story_approve(code, staff["username"] if staff else "panel")
+        if st == "none":
+            flash(request, "Bunday story kodi yo'q.", "err")
+        elif st == "used":
+            flash(request, f"Bu kod allaqachon tasdiqlangan ({row['approved_at'][:16]}).", "err")
+        else:
+            flash(request, f"Tasdiqlandi: {row['name']}ga +{row['stars']} yulduz.")
+            await notify(row["parent_id"], f"📸 Do'konda story qilganingiz uchun rahmat! {row['name']}ga +{row['stars']} yulduz.")
+        return go("/gifts")
+
+    # --- Instagram bio uchun ochiq sahifa ---
+    @app.get("/bio", response_class=HTMLResponse)
+    async def bio(request: Request):
+        info = await db.store_info()
+        g = await db.giveaway_active()
+        if g and g["ends_at"] < now().strftime("%Y-%m-%d %H:%M"):
+            g = None
+        accs = [a for a in await db.social_accounts()]
+        return pub_tpl.TemplateResponse(request, "bio.html", {"info": info, "give": g, "accs": accs,
+                                                               "bot_user": await bot_username(), "nets": NETS})
 
     @app.post("/social/settings")
     async def social_settings(request: Request):
@@ -165,7 +285,8 @@ def register(app, db, bot, page, guard, flash, go):
         if r := await guard(request, "social", form.get("token", "")):
             return r
         await db.set_setting("show_insta", "1" if form.get("show_insta") else "0")
-        for key, hi in (("share_bonus", 50), ("week_art_bonus", 500)):
+        await db.set_setting("bday_ask", "1" if form.get("bday_ask") else "0")
+        for key, hi in (("share_bonus", 50), ("week_art_bonus", 500), ("story_bonus", 200), ("story_days", 60)):
             v = str(form.get(key, "")).strip()
             if v.isdigit():
                 await db.set_setting(key, str(min(int(v), hi)))

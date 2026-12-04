@@ -166,7 +166,7 @@ function render(){
   if (!ME) return;
   if (!ME.active && name!=="addchild"){ VIEW=[["addchild",true]]; }
   const cur = VIEW[VIEW.length-1];
-  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
+  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, shopstory:vShopStory, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
   fn(...(Array.isArray(cur)?cur.slice(1):[]));
 }
 
@@ -379,7 +379,7 @@ function artCard(a){
 }
 function giveBanner(g){
   if (!g) return "";
-  const t = g.winner ? (g.me_won ? "🎉 Siz g'olib bo'ldingiz!" : `G'olib: ${esc(g.winner)}`) : g.ended ? "Natija tez orada" : g.joined ? "Siz qatnashyapsiz ✅" : `Qatnashish · ${g.ends} gacha`;
+  const t = g.winner ? (g.me_won ? "🎉 Siz g'olib bo'ldingiz!" : `G'olib: ${esc(g.winner)}`) : g.ended ? "Natija tez orada" : g.joined ? `Siz qatnashyapsiz · ${g.tickets} ta chipta` : `Qatnashish · ${g.ends} gacha`;
   return `<button class="banner" style="background:linear-gradient(120deg,#E1EAFF,#FDE7F1)" onclick="go('social')"><span style="width:60px;height:60px;border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:32px">🎁</span><span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:17px">Konkurs: ${esc(g.prize)}</b><span class="muted" style="font-size:14px">${t}</span></span></button>`;
 }
 function renderHomeSocial(h){
@@ -404,10 +404,20 @@ function drawSocial(){
       <p class="muted" style="margin:0;font-size:14px">${g.need_follow?"Shart: sahifalarimizga obuna bo'lish. ":""}G'olib ${esc(g.ends)} da tasodifiy tanlanadi. Qatnashchilar: ${g.n}</p>
       ${g.winner ? `<div style="background:#fff;border-radius:16px;padding:12px;font-weight:800;text-align:center">${g.me_won?"🎉 Tabriklaymiz, siz g'olib bo'ldingiz! Bot orqali xabar yubordik.":`🏆 G'olib: ${esc(g.winner)}`}</div>`
         : g.ended ? `<div style="background:#fff;border-radius:16px;padding:12px;font-weight:700;text-align:center">Qabul yakunlandi, natija tez orada</div>`
-        : g.joined ? `<div style="background:#fff;border-radius:16px;padding:12px;font-weight:800;text-align:center">✅ Siz qatnashyapsiz. Omad!</div>`
+        : g.joined ? `<div style="background:#FFF4E6;border-radius:20px;padding:14px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center">
+            <span style="font-weight:700;color:#A65400;font-size:14px">Sizning yutish imkoniyatingiz</span>
+            <span><b style="font-size:52px;line-height:1;color:#F28C1E">${g.tickets}</b> <b style="font-size:18px">ta chipta</b></span>
+            <span style="display:flex;gap:6px;flex-wrap:wrap;justify-content:center"><span style="background:#fff;border-radius:99px;padding:5px 11px;font-size:13px;font-weight:700">1 — qatnashgansiz</span><span style="background:#fff;border-radius:99px;padding:5px 11px;font-size:13px;font-weight:700">+${g.tickets-1} — do'stlaringiz</span></span></div>`
         : `<button class="btn green" onclick="joinGive()">Qatnashish</button>`}
     </div>`;
+    if (!g.winner && !g.ended) html += `<div style="background:var(--green-l);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:10px">
+      <b style="font-size:17px">Har bir do'st = +1 chipta</b>
+      <span style="font-size:14px;font-weight:600;color:#2F5A2D">Do'stingiz havolangiz orqali kirib, bolasini qo'shsa, sizga yana bitta chipta beriladi. Do'stingiz ham konkursda qatnasha oladi.</span>
+      ${g.link?`<button class="btn green" onclick="shareGive()">Do'stlarga yuborish</button>`:""}
+      ${g.friends.length?`<b style="font-size:15px;margin-top:4px">Chaqirgan do'stlaringiz</b>${g.friends.map(f=>`<div style="display:flex;justify-content:space-between;background:#fff;border-radius:14px;padding:10px 14px;font-size:15px;font-weight:700"><span>${esc(f.name)}${f.child?" — "+esc(f.child):""}</span><span style="color:#3DAA3A">+1 chipta</span></div>`).join("")}`:""}
+    </div>`;
   }
+  if (r.insta_user) html += `<button class="banner" style="background:linear-gradient(120deg,#FDE7F1,#FFF4E6)" onclick="go('shopstory')"><span style="width:60px;height:60px;border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none">${IG_ICO(32,"#D62976")}</span><span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:17px">Do'konda story qil — yulduz ol!</b><span class="muted" style="font-size:14px">O'yinchoq bilan rasmga tush va @${esc(r.insta_user)} ni belgila</span></span></button>`;
   if (r.words) html += `<div style="background:var(--blue-l);border-radius:22px;padding:16px;display:flex;flex-direction:column;gap:10px">
       <b style="font-size:18px">🔑 Maxfiy so'z</b><span class="muted" style="font-size:14px;margin-top:-6px">Reelslarimizni oxirigacha ko'r — ichida maxfiy so'z aytiladi. Topsang, yulduz olasan!</span>
       <div style="display:flex;gap:8px"><input id="secw" maxlength="40" autocomplete="off" placeholder="So'zni yoz..." style="flex:1;min-width:0;border:2px solid #C9D6F5;border-radius:16px;padding:12px 14px;font:700 17px Nunito,sans-serif;text-transform:uppercase"><button class="btn" style="width:auto;padding:0 18px" onclick="sendWord()">Tekshirish</button></div></div>`;
@@ -448,6 +458,26 @@ async function sendWord(){
   let r; try{ r = await api("/api/word", {word: w.value}); }catch(e){ haptic(); return toast(e.message); }
   w.value = ""; if (r.stars != null && ME.active) ME.active.stars = r.stars; haptic("heavy");
   showMsg(r.used ? "Bu so'zni avval topgansan. Keyingi Reelsni kut!" : `To'g'ri! ${r.name}ga +${r.stars_added} yulduz!`, r.used ? "🙂" : "🔑 Topding!");
+}
+function shareGive(){
+  const g = SOC && SOC.give; if (!g || !g.link) return;
+  const t = `Kiddy TV'da konkurs: ${g.prize}! Bolalar uchun bepul multfilm va o'yinlar. Shu havola orqali kiring:`;
+  const u = "https://t.me/share/url?url=" + encodeURIComponent(g.link) + "&text=" + encodeURIComponent(t);
+  haptic(); if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u, "_blank");
+}
+async function vShopStory(){
+  $app.innerHTML = kidHead("Do'konda story") + `<div class="pad" id="shs"><div class="empty">Yuklanmoqda...</div></div>`;
+  let r; try{ r = await api("/api/storycode"); }catch(e){ return toast(e.message); }
+  const box = document.getElementById("shs"); if (!box) return;
+  const step = (n,t)=>`<div style="display:flex;gap:12px;align-items:center;background:var(--soft);border-radius:16px;padding:12px 14px;font-size:15px;font-weight:700"><span style="width:30px;height:30px;border-radius:50%;background:#F28C1E;color:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-weight:900">${n}</span>${t}</div>`;
+  box.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
+    <img src="/api/store.jpg" alt="Kiddy Toys do'koni" style="width:100%;height:170px;object-fit:cover;border-radius:24px" onerror="this.remove()">
+    <div style="background:#FDE7F1;border-radius:24px;padding:16px"><h2 style="margin:0 0 6px;font-size:21px">Do'konda story qil — +${r.bonus} yulduz!</h2><p style="margin:0;font-size:15px;font-weight:600;color:#5A2440">Sevimli o'yinchog'ing bilan rasmga tush, Instagram storyga qo'y va @${esc(r.insta)} ni belgila.</p></div>
+    ${step(1,"Kiddy Toys do'koniga kel")}${step(2,`Story qil va @${esc(r.insta)} ni belgila`)}${step(3,"Kassirga storyni va shu kodni ko'rsat")}
+    ${r.code ? `<div style="border:2px dashed #2F55B4;border-radius:20px;padding:14px;text-align:center"><div class="muted" style="font-size:14px;font-weight:700">Kassirga ko'rsating</div><div style="font-size:36px;font-weight:900;letter-spacing:4px;color:#2F55B4">${esc(r.code)}</div></div>`
+      : `<div style="background:var(--green-l);border-radius:20px;padding:14px;text-align:center;font-weight:800">✅ Bu hafta yulduz olding! Keyingisi ${esc(r.next||"")} dan.</div>`}
+    <p class="muted" style="margin:0;font-size:13px;text-align:center">Kassir kodni kiritib tasdiqlaydi — yulduz shu zahoti tushadi. ${r.days} kunda bir marta.</p>
+  </div>`;
 }
 async function joinGive(){
   let r; try{ r = await api("/api/giveaway/join", {}); }catch(e){ return showMsg(e.message, "Konkurs"); }

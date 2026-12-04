@@ -199,6 +199,30 @@ CREATE TABLE IF NOT EXISTS giveaway_entries (
     created_at TEXT,
     PRIMARY KEY (giveaway_id, parent_id)
 );
+CREATE TABLE IF NOT EXISTS track_links (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code TEXT NOT NULL UNIQUE,       -- t.me/bot?start=s_<code>
+    title TEXT,
+    created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS story_codes (
+    code TEXT PRIMARY KEY,
+    parent_id INTEGER NOT NULL,
+    child_id INTEGER NOT NULL,
+    created_at TEXT,
+    approved_at TEXT,
+    approved_by TEXT,
+    stars INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS bday_posts (
+    child_id INTEGER NOT NULL,
+    year INTEGER NOT NULL,
+    parent_id INTEGER NOT NULL,
+    status TEXT DEFAULT 'asked',     -- asked / yes / no / photo / done
+    photo TEXT,
+    created_at TEXT,
+    PRIMARY KEY (child_id, year)
+);
 CREATE TABLE IF NOT EXISTS social_claims (
     parent_id INTEGER NOT NULL,
     net TEXT NOT NULL,               -- instagram / telegram / share:<kun>
@@ -330,6 +354,9 @@ DEFAULT_SETTINGS = {
     "show_insta": "1",              # ilova bosh ekranida Instagram postlari
     "social_migrated": "",
     "week_art_bonus": "30",         # «Haftaning rasmi» bo'lgan bolaga
+    "story_bonus": "25",            # do'konda story qilib kassirga ko'rsatganga
+    "story_days": "7",              # necha kunda bir marta
+    "bday_ask": "1",                # tug'ilgan kundan oldin Instagram tabrigi uchun ruxsat so'rash
     "chat_auto": "Xabaringiz qabul qilindi! Kiddy Toys xodimlari tez orada javob beradi.",
 }
 
@@ -400,7 +427,9 @@ class DB:
                     "ALTER TABLE coupons ADD COLUMN reminded INTEGER DEFAULT 0",
                     "ALTER TABLE gift_orders ADD COLUMN reminded INTEGER DEFAULT 0",
                     "ALTER TABLE insta_posts ADD COLUMN account_id INTEGER",
-                    "ALTER TABLE contest ADD COLUMN week_art TEXT"]:
+                    "ALTER TABLE contest ADD COLUMN week_art TEXT",
+                    "ALTER TABLE parents ADD COLUMN source TEXT",
+                    "ALTER TABLE parents ADD COLUMN ref_at TEXT"]:
             try:
                 await self.conn.execute(sql)
             except Exception:
@@ -411,6 +440,8 @@ class DB:
             " + COALESCE((SELECT SUM(stars) FROM game_plays g WHERE g.child_id=children.id),0) WHERE total_stars IS NULL")
         await self.conn.commit()
         await self.migrate_social()
+        await self.run("INSERT OR IGNORE INTO track_links (code, title, created_at) VALUES ('bio', 'Instagram bio sahifasi', ?)",
+                       iso(now()))
 
     async def migrate_social(self):
         """Eski sozlamadagi bitta Instagram / Telegram kanalni sahifalar ro'yxatiga ko'chirish (bir marta)."""
@@ -1127,15 +1158,105 @@ class DB:
                        gid, parent_id, child_id, iso(now()))
         return True
 
+    async def giveaway_friends(self, gid, parent_id):
+        """Konkurs boshlangandan keyin shu oila taklif qilgan va bolasini qo'shgan do'stlar."""
+        g = await self.one("SELECT created_at FROM giveaways WHERE id=?", gid)
+        if not g:
+            return []
+        return await self.all(
+            "SELECT p.tg_id, p.full_name, (SELECT name FROM children c WHERE c.parent_id=p.tg_id ORDER BY id LIMIT 1) child "
+            "FROM parents p WHERE p.referred_by=? AND p.ref_awarded=1 AND p.ref_at>=? ORDER BY p.ref_at",
+            parent_id, g["created_at"] or "")
+
+    async def giveaway_tickets(self, gid, parent_id):
+        if not await self.one("SELECT 1 FROM giveaway_entries WHERE giveaway_id=? AND parent_id=?", gid, parent_id):
+            return 0
+        return 1 + len(await self.giveaway_friends(gid, parent_id))
+
+    async def giveaway_total_tickets(self, gid):
+        n = 0
+        for e in await self.all("SELECT parent_id FROM giveaway_entries WHERE giveaway_id=?", gid):
+            n += await self.giveaway_tickets(gid, e["parent_id"])
+        return n
+
     async def giveaway_draw(self, gid):
-        """Tasodifiy g'olib (har bir oila bir marta). -> yozuv yoki None"""
+        """Tasodifiy g'olib: har bir chipta bir imkoniyat (1 + konkurs davomida chaqirilgan do'stlar)."""
         rows = await self.all("SELECT * FROM giveaway_entries WHERE giveaway_id=?", gid)
         if not rows:
             return None
-        w = secrets.choice(rows)
+        pool = []
+        for r in rows:
+            pool += [r] * await self.giveaway_tickets(gid, r["parent_id"])
+        w = secrets.choice(pool)
         await self.run("UPDATE giveaways SET winner_parent=?, winner_child=? WHERE id=?",
                        w["parent_id"], w["child_id"], gid)
         return w
+
+    # --- havola kuzatuvi ---
+    async def set_source(self, tg_id, code):
+        """Yangi oila qaysi havoladan kelgani (faqat birinchi marta)."""
+        if await self.one("SELECT 1 FROM track_links WHERE code=?", code):
+            await self.run("UPDATE parents SET source=? WHERE tg_id=? AND source IS NULL", code, tg_id)
+
+    async def track_stats(self):
+        week = iso(now() - timedelta(days=7))
+        rows = await self.all(
+            "SELECT l.*, (SELECT COUNT(*) FROM parents p WHERE p.source=l.code) came, "
+            "(SELECT COUNT(*) FROM parents p WHERE p.source=l.code AND EXISTS (SELECT 1 FROM children c "
+            "WHERE c.parent_id=p.tg_id)) kids, "
+            "(SELECT COUNT(*) FROM parents p WHERE p.source=l.code AND p.created_at>=?) week "
+            "FROM track_links l ORDER BY l.id", week)
+        return rows
+
+    # --- do'konda story ---
+    async def story_code(self, parent_id, child_id):
+        """Bolaning joriy story kodi (yangi yoki tasdiqlanmagan). -> (kod, keyingi sana yoki None)"""
+        days = int(await self.setting("story_days") or 7)
+        last = await self.one("SELECT * FROM story_codes WHERE child_id=? AND approved_at IS NOT NULL "
+                              "ORDER BY approved_at DESC LIMIT 1", child_id)
+        if last:
+            nxt = datetime.fromisoformat(last["approved_at"]) + timedelta(days=days)
+            if now() < nxt:
+                return None, nxt
+        r = await self.one("SELECT code FROM story_codes WHERE child_id=? AND approved_at IS NULL", child_id)
+        if r:
+            return r["code"], None
+        for _ in range(20):
+            code = f"ST-{secrets.randbelow(9000) + 1000}"
+            if not await self.one("SELECT 1 FROM story_codes WHERE code=?", code):
+                await self.run("INSERT INTO story_codes (code, parent_id, child_id, created_at) VALUES (?,?,?,?)",
+                               code, parent_id, child_id, iso(now()))
+                return code, None
+        return None, None
+
+    async def story_approve(self, code, cashier):
+        """-> (holat, yozuv) holat: ok / used / none"""
+        code = (code or "").strip().upper().replace(" ", "")
+        if code.isdigit():
+            code = "ST-" + code
+        r = await self.one("SELECT s.*, c.name FROM story_codes s JOIN children c ON c.id=s.child_id WHERE s.code=?", code)
+        if not r:
+            return "none", None
+        if r["approved_at"]:
+            return "used", r
+        stars = int(await self.setting("story_bonus") or 0)
+        await self.run("UPDATE story_codes SET approved_at=?, approved_by=?, stars=? WHERE code=? AND approved_at IS NULL",
+                       iso(now()), cashier, stars, code)
+        await self.add_stars(r["child_id"], stars)
+        return "ok", await self.one("SELECT s.*, c.name FROM story_codes s JOIN children c ON c.id=s.child_id "
+                                    "WHERE s.code=?", code)
+
+    # --- haftalik reyting (Reels uchun) ---
+    async def week_top(self, limit=3):
+        since = iso(now() - timedelta(days=7))
+        return await self.all(
+            "SELECT c.id, c.name, ("
+            "COALESCE((SELECT SUM(stars) FROM views v WHERE v.child_id=c.id AND v.created_at>=?),0)"
+            "+COALESCE((SELECT SUM(stars) FROM game_plays g WHERE g.child_id=c.id AND g.created_at>=?),0)"
+            "+COALESCE((SELECT SUM(stars) FROM quiz_done q WHERE q.child_id=c.id AND q.created_at>=?),0)"
+            "+COALESCE((SELECT SUM(stars) FROM checkins k WHERE k.child_id=c.id AND k.created_at>=?),0)"
+            "+COALESCE((SELECT SUM(stars) FROM social_claims s WHERE s.child_id=c.id AND s.created_at>=?),0)"
+            ") w FROM children c ORDER BY w DESC, c.id LIMIT ?", since, since, since, since, since, limit)
 
     async def social_stats(self):
         r = {}
@@ -1242,7 +1363,8 @@ class DB:
         p = await self.get_parent(parent_id)
         if not p or not p["referred_by"] or p["ref_awarded"]:
             return None
-        cur = await self.conn.execute("UPDATE parents SET ref_awarded=1 WHERE tg_id=? AND ref_awarded=0", (parent_id,))
+        cur = await self.conn.execute("UPDATE parents SET ref_awarded=1, ref_at=? WHERE tg_id=? AND ref_awarded=0",
+                                      (iso(now()), parent_id))
         await self.conn.commit()
         if cur.rowcount != 1:
             return None

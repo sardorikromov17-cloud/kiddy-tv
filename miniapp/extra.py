@@ -69,6 +69,16 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
         return [{"id": r["id"], "url": r["url"], "code": r["code"], "kind": r["kind"], "title": r["title"] or "",
                  "img": img_url("insta", r), "handle": acc.get(r["account_id"], "")} for r in await db.insta_posts()]
 
+    me_user = {"u": ""}
+
+    async def ref_link(p):
+        if not me_user["u"] and bot:
+            try:
+                me_user["u"] = (await bot.me()).username
+            except Exception:
+                pass
+        return f"https://t.me/{me_user['u']}?start={db.ref_code(p['tg_id'])}" if me_user["u"] else ""
+
     async def extras(p):
         """Haftaning rasmi va konkurs — bosh ekran va ijtimoiy sahifa uchun."""
         wa = await db.week_art()
@@ -82,10 +92,15 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
                 joined = await db.one("SELECT 1 FROM giveaway_entries WHERE giveaway_id=? AND parent_id=?",
                                       g["id"], p["tg_id"])
                 n = (await db.one("SELECT COUNT(*) c FROM giveaway_entries WHERE giveaway_id=?", g["id"]))["c"]
+                friends = await db.giveaway_friends(g["id"], p["tg_id"])
                 give = {"id": g["id"], "title": g["title"], "prize": g["prize"], "ends": g["ends_at"][:16],
                         "ended": ended, "joined": bool(joined), "n": n, "need_follow": bool(g["need_follow"]),
                         "winner": g["winner_name"] if g["winner_parent"] else None,
-                        "me_won": g["winner_parent"] == p["tg_id"]}
+                        "me_won": g["winner_parent"] == p["tg_id"],
+                        "tickets": (1 + len(friends)) if joined else 0,
+                        "friends": [{"name": (f["full_name"] or "").split(" ")[0][:20], "child": f["child"] or ""}
+                                    for f in friends][:20],
+                        "link": await ref_link(p)}
         return art, give
 
     async def social_home(p):
@@ -183,6 +198,18 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
             return err("Bunday so'z yo'q. Reelsni oxirigacha ko'rib, qayta urinib ko'r!")
         child = await db.child(c["id"])
         return {"ok": True, "stars_added": got, "used": res == "used", "stars": child["stars"], "name": c["name"]}
+
+    @app.get("/api/storycode")
+    async def storycode(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p:
+            return err("auth", 401)
+        if not c:
+            return err("Avval bolani qo'shing.")
+        code, nxt = await db.story_code(p["tg_id"], c["id"])
+        return {"ok": True, "code": code, "next": nxt.strftime("%d.%m") if nxt else None,
+                "bonus": int(await db.setting("story_bonus") or 0), "days": int(await db.setting("story_days") or 7),
+                "insta": await db.main_insta(), "name": c["name"]}
 
     @app.post("/api/giveaway/join")
     async def giveaway_join(request: Request):

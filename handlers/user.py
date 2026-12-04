@@ -24,6 +24,10 @@ class Contest(StatesGroup):
     photo = State()
 
 
+class Bday(StatesGroup):
+    photo = State()
+
+
 WELCOME = ("Assalomu alaykum! <b>Kiddy TV</b>ga xush kelibsiz.\n\n"
            "Bu yerda bolalar uchun bepul va reklamasiz multfilm, kino, video, ertak va o'yinlar bor. "
            "Har bir video ota-onalar tomonidan tekshirilgan.")
@@ -175,6 +179,11 @@ async def start(message: Message, state: FSMContext, db: DB, command: CommandObj
         await message.answer(("⭐ " if stars else "") + text + (f"\nJami: {child['stars']} yulduz." if stars else ""))
         await offer_app(message, db)
         return
+    if args.startswith("s_"):  # kuzatiladigan havola (Instagram bio, Reels, kanal...)
+        is_new = not await db.get_parent(message.from_user.id)
+        await db.ensure_parent(message.from_user.id, message.from_user.full_name)
+        if is_new:
+            await db.set_source(message.from_user.id, args[2:])
     if args.startswith("r"):
         await db.register_referral(message.from_user.id, message.from_user.full_name, args)
     await db.ensure_parent(message.from_user.id, message.from_user.full_name)
@@ -397,4 +406,51 @@ async def contest_photo(message: Message, state: FSMContext, bot: Bot, db: DB):
 
 @router.message(Contest.photo)
 async def contest_wrong(message: Message):
+    await message.answer("Iltimos, rasm (foto) yuboring yoki /start bosing.")
+
+
+# ---------- tug'ilgan kun: Instagram tabrigi uchun ruxsat va rasm ----------
+@router.callback_query(F.data.startswith("bday:"))
+async def bday_answer(call: CallbackQuery, state: FSMContext, db: DB):
+    _, ans, cid = (call.data.split(":") + ["", ""])[:3]
+    row = await db.one("SELECT * FROM bday_posts WHERE child_id=? AND parent_id=? ORDER BY year DESC LIMIT 1",
+                       int(cid or 0), call.from_user.id)
+    if not row or row["status"] not in ("asked", "yes", "no"):
+        await call.answer("Bu so'rov eskirgan.")
+        return
+    child = await db.child(row["child_id"])
+    if ans == "yes":
+        await db.run("UPDATE bday_posts SET status='yes' WHERE child_id=? AND year=?", row["child_id"], row["year"])
+        await state.set_state(Bday.photo)
+        await state.update_data(cid=row["child_id"], year=row["year"])
+        await call.message.edit_reply_markup(reply_markup=None)
+        await call.message.answer(f"Rahmat! {child['name'] if child else 'Farzandingiz'}ning chiroyli rasmini shu yerga yuboring "
+                                  "(foto qilib). Postda faqat ismi va yoshi yoziladi.\n\nBekor qilish: /start")
+    else:
+        await db.run("UPDATE bday_posts SET status='no' WHERE child_id=? AND year=?", row["child_id"], row["year"])
+        await call.message.edit_reply_markup(reply_markup=None)
+        await call.message.answer("Tushunarli, rasm joylamaymiz. Tug'ilgan kunda bot orqali tabriklaymiz!")
+    await call.answer()
+
+
+@router.message(Bday.photo, F.photo)
+async def bday_photo(message: Message, state: FSMContext, db: DB, bot: Bot):
+    data = await state.get_data()
+    await state.clear()
+    fid = message.photo[-1].file_id
+    await db.run("UPDATE bday_posts SET status='photo', photo=? WHERE child_id=? AND year=? AND parent_id=?",
+                 fid, data.get("cid"), data.get("year"), message.from_user.id)
+    await message.answer("Rasm qabul qilindi! Tug'ilgan kunda Instagram sahifamizda tabriklaymiz.",
+                         reply_markup=kb.main_menu())
+    child = await db.child(data.get("cid") or 0)
+    for admin in config.ADMIN_IDS:
+        try:
+            await bot.send_message(admin, f"🎂 Tug'ilgan kun posti uchun rasm keldi: {child['name'] if child else ''}. "
+                                          "Admin panel → Ijtimoiy tarmoq → Tug'ilgan kunlar.")
+        except Exception:
+            pass
+
+
+@router.message(Bday.photo)
+async def bday_wrong(message: Message):
     await message.answer("Iltimos, rasm (foto) yuboring yoki /start bosing.")
