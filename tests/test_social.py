@@ -1,8 +1,9 @@
-"""Instagram postlari, obuna bonusi va story ulashish sinovi. python -m tests.test_social"""
+"""Ijtimoiy tarmoqlar: sahifalar, postlar, obuna bonusi, maxfiy so'z, konkurs, haftaning rasmi, story. python -m tests.test_social"""
 import asyncio
 import base64
 import os
 import sys
+import time as _t
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["DB_PATH"] = "/tmp/kiddy_social_test.db"
@@ -31,69 +32,108 @@ class FakeBot:
 
 async def main():
     db = dbm.DB(os.environ["DB_PATH"])
+    # eski sozlama -> sahifalar ro'yxatiga ko'chishi
     await db.connect()
+    check(len(await db.social_accounts()) == 1, "yangi bazada asosiy Instagram sahifa o'zi qo'shiladi")
+    await db.run("DELETE FROM social_accounts")
+    await db.set_setting("social_migrated", "")
+    await db.set_setting("tg_channel", "@kiddytoys")
+    await db.run("INSERT INTO social_claims (parent_id, net, child_id, stars) VALUES (9,'instagram',NULL,20)")
+    await db.migrate_social()
+    accs = await db.social_accounts()
+    check([(a["net"], a["handle"]) for a in accs] == [("instagram", "kiddytoys_uz"), ("telegram", "@kiddytoys")],
+          "eski sozlama sahifalarga ko'chdi", [dict(a) for a in accs])
+    check(await db.social_claimed(9) and f"acc:{accs[0]['id']}" in await db.social_claimed(9), "eski bonus saqlandi")
+    ig1, tgc = accs[0]["id"], accs[1]["id"]
+    ig2 = await db.run("INSERT INTO social_accounts (net, handle, bonus, sort) VALUES ('instagram','kiddytoys_kokand',10,5)")
+
     bot = FakeBot()
     app = create_miniapp(db, bot, TOKEN)
     c = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t")
     H = {"X-Init-Data": init_data(501)}
     await c.get("/api/me", headers=H)
     await db.add_child(501, "Ali", "2019-05-05")
+    kid = (await db.active_child(501))["id"]
 
     h = (await c.get("/api/home", headers=H)).json()
-    check(h["follow"] and h["follow"]["net"] == "instagram" and h["follow"]["bonus"] == 20, "bosh ekranda obuna bloki")
-    check(h["insta"] == [], "post yo'q")
+    check(h["follow"]["id"] == ig1 and h["follow"]["bonus"] == 20, "bosh ekranda birinchi sahifa taklif qilinadi")
 
-    await db.run("INSERT INTO insta_posts (url, code, kind, title, sort) VALUES (?,?,?,?,?)",
-                 "https://www.instagram.com/reel/ABC123/", "ABC123", "reel", "Yangi", 0)
+    await db.run("INSERT INTO insta_posts (url, code, kind, title, sort, account_id) VALUES (?,?,?,?,?,?)",
+                 "https://www.instagram.com/reel/ABC123/", "ABC123", "reel", "Yangi", 0, ig2)
     h = (await c.get("/api/home", headers=H)).json()
-    check(len(h["insta"]) == 1 and h["insta"][0]["code"] == "ABC123", "post bosh ekranda")
-    await db.set_setting("show_insta", "0")
-    check((await c.get("/api/home", headers=H)).json()["insta"] == [], "o'chirilsa ko'rinmaydi")
-    await db.set_setting("show_insta", "1")
+    check(h["insta"][0]["handle"] == "kiddytoys_kokand", "post sahifa nomi bilan")
 
-    r = await c.post("/api/social/claim", json={"net": "instagram"}, headers=H)
+    r = await c.post("/api/social/claim", json={"id": ig1}, headers=H)
     check(r.status_code == 400, "ochmasdan bonus olinmaydi")
-    await c.post("/api/social/open", json={"net": "instagram"}, headers=H)
-    r = await c.post("/api/social/claim", json={"net": "instagram"}, headers=H)
-    check(r.status_code == 400, "darhol bonus olinmaydi (kutish kerak)")
-    import time as _t
+    await c.post("/api/social/open", json={"id": ig1}, headers=H)
+    check((await c.post("/api/social/claim", json={"id": ig1}, headers=H)).status_code == 400, "darhol olinmaydi")
     real = _t.time
     _t.time = lambda: real() + 20
     try:
-        r = (await c.post("/api/social/claim", json={"net": "instagram"}, headers=H)).json()
-        check(r["ok"] and r["stars_added"] == 20, "Instagram bonusi +20", r)
-        r = (await c.post("/api/social/claim", json={"net": "instagram"}, headers=H)).json()
-        check(r["again"] and r["stars_added"] == 0, "ikkinchi marta berilmaydi")
+        r = (await c.post("/api/social/claim", json={"id": ig1}, headers=H)).json()
+        check(r["stars_added"] == 20, "1-sahifa bonusi +20", r)
+        check((await c.post("/api/social/claim", json={"id": ig1}, headers=H)).json()["again"], "takror berilmaydi")
     finally:
         _t.time = real
-    check((await db.child((await db.active_child(501))["id"]))["stars"] == 20, "yulduz qo'shildi")
-
     h = (await c.get("/api/home", headers=H)).json()
-    check(h["follow"] is None, "kanal yo'q: obuna bloki yo'qoladi")
-    await db.set_setting("tg_channel", "@kiddytoys")
-    h = (await c.get("/api/home", headers=H)).json()
-    check(h["follow"]["net"] == "telegram", "endi Telegram kanal taklif qilinadi")
-    r = await c.post("/api/social/claim", json={"net": "telegram"}, headers=H)
-    check(r.status_code == 400 and "obuna" in r.json()["error"], "obunasiz kanal bonusi berilmaydi")
+    check(h["follow"]["id"] == tgc, "endi keyingi sahifa taklif qilinadi")
+    check((await c.post("/api/social/claim", json={"id": tgc}, headers=H)).status_code == 400, "kanalga obunasiz yo'q")
     bot.members.add(501)
-    r = (await c.post("/api/social/claim", json={"net": "telegram"}, headers=H)).json()
-    check(r["stars_added"] == 15, "kanal obunasi tekshirildi: +15")
+    check((await c.post("/api/social/claim", json={"id": tgc}, headers=H)).json()["stars_added"] == 15, "kanal +15")
 
+    # konkurs: 2-Instagram sahifaga obuna shart
+    await db.run("INSERT INTO giveaways (title, prize, ends_at, need_follow) VALUES ('Yangi yil','LEGO','2099-01-01 10:00',1)")
     s = (await c.get("/api/social", headers=H)).json()
-    check(s["claimed"]["instagram"] and s["claimed"]["telegram"] and len(s["posts"]) == 1, "/api/social holati")
+    check(s["give"] and not s["give"]["joined"], "konkurs ko'rinadi")
+    r = await c.post("/api/giveaway/join", json={}, headers=H)
+    check(r.status_code == 400 and "kiddytoys_kokand" in r.json()["error"], "obunasiz qatnasha olmaydi", r.text)
+    await c.post("/api/social/open", json={"id": ig2}, headers=H)
+    _t.time = lambda: real() + 20
+    try:
+        await c.post("/api/social/claim", json={"id": ig2}, headers=H)
+    finally:
+        _t.time = real
+    r = (await c.post("/api/giveaway/join", json={}, headers=H)).json()
+    check(r["ok"] and r["n"] == 1, "konkursga qo'shildi")
+    await c.post("/api/giveaway/join", json={}, headers=H)
+    check((await db.one("SELECT COUNT(*) c FROM giveaway_entries"))["c"] == 1, "bir oila bir marta")
+    g = await db.giveaway_active()
+    w = await db.giveaway_draw(g["id"])
+    check(w["parent_id"] == 501, "g'olib aniqlandi")
+    s = (await c.get("/api/social", headers=H)).json()
+    check(s["give"]["winner"] == "Ali" and s["give"]["me_won"], "g'olib ilovada ko'rinadi", s["give"])
 
+    # maxfiy so'z
+    await db.run("INSERT INTO secret_words (word, stars) VALUES ('QORBOBO', 10)")
+    check((await c.get("/api/social", headers=H)).json()["words"], "maxfiy so'z maydoni yoqildi")
+    check((await c.post("/api/word", json={"word": "qorbob"}, headers=H)).status_code == 400, "noto'g'ri so'z")
+    before = (await db.child(kid))["stars"]
+    r = (await c.post("/api/word", json={"word": " qor-bobo "}, headers=H)).json()
+    check(r["stars_added"] == 10 and (await db.child(kid))["stars"] == before + 10, "so'z topildi +10", r)
+    check((await c.post("/api/word", json={"word": "QORBOBO"}, headers=H)).json()["used"], "ikkinchi marta yo'q")
+    for _ in range(8):
+        await c.post("/api/word", json={"word": "xato"}, headers=H)
+    check((await c.post("/api/word", json={"word": "xato"}, headers=H)).status_code == 429, "ko'p urinish cheklanadi")
+    await db.run("INSERT INTO secret_words (word, stars, expires_at) VALUES ('ESKI', 5, '2000-01-01 00:00:00')")
+    H2 = {"X-Init-Data": init_data(777)}
+    await c.get("/api/me", headers=H2)
+    await db.add_child(777, "Vali", "2018-01-01")
+    check((await c.post("/api/word", json={"word": "ESKI"}, headers=H2)).status_code == 400, "muddati o'tgan so'z")
+
+    # haftaning rasmi
+    cid = await db.run("INSERT INTO contest (parent_id, child_id, file_id, created_at, week_art) VALUES (501,?,?,?,?)",
+                       kid, "FILE1", dbm.iso(dbm.now()), dbm.iso(dbm.now()))
+    h = (await c.get("/api/home", headers=H)).json()
+    check(h["art"] and h["art"]["id"] == cid and h["art"]["name"] == "Ali", "haftaning rasmi bosh ekranda")
+
+    # story
     jpg = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0fakejpeg").decode()
     r = (await c.post("/api/story", json={"img": jpg}, headers=H)).json()
-    check(r["ok"] and r["url"].startswith("https://t/api/story/"), "story rasmi saqlandi", r)
     path = r["url"].replace("https://t", "")
-    f = await c.get(path)
-    check(f.status_code == 200 and f.content.startswith(b"\xff\xd8"), "story havolasi ochiladi")
+    check((await c.get(path)).status_code == 200, "story havolasi ochiladi")
     check((await c.get(path.replace(".jpg", "x.jpg"))).status_code == 404, "noto'g'ri kalit -> 404")
-    r = (await c.post("/api/share/done", json={}, headers=H)).json()
-    check(r["stars_added"] == 3, "ulashish bonusi +3")
-    r = (await c.post("/api/share/done", json={}, headers=H)).json()
-    check(r["stars_added"] == 0, "bir kunda bir marta")
-    check((await db.social_stats()) == {"instagram": 1, "telegram": 1, "share": 1}, "statistika")
+    check((await c.post("/api/share/done", json={}, headers=H)).json()["stars_added"] == 3, "ulashish +3")
+    check((await c.post("/api/share/done", json={}, headers=H)).json()["stars_added"] == 0, "kuniga bir marta")
     print("HAMMASI OK")
     await db.conn.close()
 

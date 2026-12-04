@@ -108,55 +108,125 @@ def register(app, db, bot, page, guard, flash, go):
                 pass
         return go("/gifts")
 
-    # ---------- ijtimoiy tarmoqlar: Instagram postlari va obuna bonusi ----------
+    # ---------- ijtimoiy tarmoqlar: sahifalar, postlar, maxfiy so'z, konkurs ----------
     IG_RE = re.compile(r"instagram\.com/(?:[A-Za-z0-9_.]+/)?(p|reel|reels|tv)/([A-Za-z0-9_-]+)")
+    NETS = {"instagram": "Instagram", "tiktok": "TikTok", "youtube": "YouTube", "facebook": "Facebook",
+            "telegram": "Telegram kanal"}
+
+    async def notify(uid, text):
+        if not bot:
+            return False
+        try:
+            await bot.send_message(uid, text)
+            return True
+        except Exception as e:
+            logging.warning("Xabar yuborilmadi %s: %s", uid, e)
+            return False
+
+    async def weekly_text():
+        """Haftalik «Kiddy TV'da bu hafta» Reels uchun tayyor matn."""
+        since = (now() - __import__("datetime").timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+        new_n = (await db.one("SELECT COUNT(*) c FROM content WHERE created_at>=?", since))["c"]
+        top = await db.all("SELECT c.title, COUNT(*) n FROM views v JOIN content c ON c.id=v.content_id "
+                           "WHERE v.created_at>=? GROUP BY c.id ORDER BY n DESC LIMIT 3", since)
+        q = (await db.one("SELECT COUNT(*) c FROM quiz_done WHERE ok=1 AND created_at>=?", since))["c"]
+        art = (await db.one("SELECT COUNT(*) c FROM contest WHERE created_at>=?", since))["c"]
+        fam = (await db.one("SELECT COUNT(*) c FROM parents WHERE created_at>=?", since))["c"]
+        st = await db.settings()
+        lines = ["🎬 Kiddy TV'da bu hafta!", ""]
+        if new_n:
+            lines.append(f"✨ {new_n} ta yangi multfilm va video qo'shildi")
+        if top:
+            lines.append("🏆 Eng ko'p ko'rilganlar: " + ", ".join(f"«{t['title'][:40]}»" for t in top))
+        if q:
+            lines.append(f"🧠 Bolalar {q} ta savolga to'g'ri javob berdi")
+        if art:
+            lines.append(f"🎨 Tanlovga {art} ta rasm keldi. Mavzu: «{st['contest_title']}»")
+        if fam:
+            lines.append(f"👨‍👩‍👧 {fam} ta yangi oila qo'shildi")
+        lines += ["", "🔑 Maxfiy so'z: [shu Reelsda aytiladigan so'z]", "",
+                  "Bepul, reklamasiz — Telegram'da @kiddytvbot", "Yulduzlarni Kiddy Toys do'konida sovg'aga almashtiring!"]
+        return "\n".join(lines)
 
     @app.get("/social", response_class=HTMLResponse)
     async def social_page(request: Request):
         if r := await guard(request, "social"):
             return r
+        accs = await db.social_accounts(only_active=False)
         return await page(request, "social.html", "social", rows=await db.insta_posts(only_active=False),
-                          st=await db.settings(), stats=await db.social_stats())
+                          accs=accs, acc_names={a["id"]: a["handle"] for a in accs}, nets=NETS,
+                          acc_stats=await db.account_stats(), st=await db.settings(), stats=await db.social_stats(),
+                          words=await db.secret_words(), gives=await db.giveaways(), weekly=await weekly_text(),
+                          today=now().strftime("%Y-%m-%d"))
 
     @app.post("/social/settings")
     async def social_settings(request: Request):
         form = await request.form()
         if r := await guard(request, "social", form.get("token", "")):
             return r
-        user = str(form.get("insta_user", "")).strip()
-        user = re.sub(r"^(https?://)?(www\.)?instagram\.com/", "", user).strip("/@ ").split("?")[0]
-        if user and not re.fullmatch(r"[A-Za-z0-9_.]{1,30}", user):
-            flash(request, "Instagram nomi noto'g'ri (masalan: kiddytoys_uz).", "err")
-            return go("/social")
-        ch = str(form.get("tg_channel", "")).strip()
-        ch = re.sub(r"^(https?://)?t\.me/", "", ch).strip("/ ")
-        if ch and not ch.startswith("@") and not ch.lstrip("-").isdigit():
-            ch = "@" + ch
-        if ch and not re.fullmatch(r"@[A-Za-z0-9_]{4,32}|-?\d{5,20}", ch):
-            flash(request, "Telegram kanal nomi noto'g'ri (masalan: @kiddytoys).", "err")
-            return go("/social")
-        await db.set_setting("insta_user", user)
-        await db.set_setting("tg_channel", ch)
         await db.set_setting("show_insta", "1" if form.get("show_insta") else "0")
-        for key, hi in (("insta_bonus", 200), ("tg_bonus", 200), ("share_bonus", 50)):
+        for key, hi in (("share_bonus", 50), ("week_art_bonus", 500)):
             v = str(form.get(key, "")).strip()
             if v.isdigit():
                 await db.set_setting(key, str(min(int(v), hi)))
+        flash(request, "Saqlandi.")
+        return go("/social")
+
+    @app.post("/social/account/add")
+    async def account_add(request: Request, token: str = Form(""), net: str = Form("instagram"),
+                          handle: str = Form(...), title: str = Form(""), bonus: str = Form("20")):
+        if r := await guard(request, "social", token):
+            return r
+        if net not in NETS:
+            return go("/social")
+        h = handle.strip()
+        h = re.sub(r"^(https?://)?(www\.|m\.)?(instagram\.com|tiktok\.com|youtube\.com|facebook\.com|t\.me)/", "", h)
+        h = h.split("?")[0].strip("/ ").lstrip("@")
+        pat = r"-?\d{5,20}|[A-Za-z0-9_]{4,32}" if net == "telegram" else r"[A-Za-z0-9_.\-]{1,40}"
+        if not re.fullmatch(pat, h):
+            flash(request, "Sahifa nomi noto'g'ri. Masalan: kiddytoys_uz", "err")
+            return go("/social")
+        if net == "telegram" and not h.lstrip("-").isdigit():
+            h = "@" + h
+        if await db.one("SELECT 1 FROM social_accounts WHERE net=? AND lower(handle)=lower(?)", net, h):
+            flash(request, "Bu sahifa allaqachon qo'shilgan.", "err")
+            return go("/social")
+        b = min(int(bonus), 200) if bonus.strip().isdigit() else 20
+        top = await db.one("SELECT MAX(sort) s FROM social_accounts")
+        await db.run("INSERT INTO social_accounts (net, handle, title, bonus, sort, created_at) VALUES (?,?,?,?,?,?)",
+                     net, h, title.strip()[:60] or None, b, (top["s"] or 0) + 1, now().strftime("%Y-%m-%d %H:%M:%S"))
         note = ""
-        if ch and bot:
+        if net == "telegram" and bot:
             try:
                 me = await bot.me()
-                m = await bot.get_chat_member(ch, me.id)
+                m = await bot.get_chat_member(h, me.id)
                 if m.status not in ("administrator", "creator"):
                     note = " Diqqat: botni kanalga admin qiling, aks holda obuna tekshirilmaydi."
             except Exception:
                 note = " Diqqat: kanal topilmadi yoki bot kanalda yo'q. Botni kanalga admin qilib qo'shing."
-        flash(request, "Saqlandi." + note, "err" if note else "ok")
+        flash(request, f"{NETS[net]} sahifasi qo'shildi." + note, "err" if note else "ok")
+        return go("/social")
+
+    @app.post("/social/account/{aid}/{action}")
+    async def account_action(request: Request, aid: int, action: str, token: str = Form(""), bonus: str = Form("")):
+        if r := await guard(request, "social", token):
+            return r
+        if action == "toggle":
+            await db.run("UPDATE social_accounts SET active=1-active WHERE id=?", aid)
+        elif action == "delete":
+            await db.run("DELETE FROM social_accounts WHERE id=?", aid)
+            await db.run("UPDATE insta_posts SET account_id=NULL WHERE account_id=?", aid)
+        elif action == "top":
+            top = await db.one("SELECT MIN(sort) s FROM social_accounts")
+            await db.run("UPDATE social_accounts SET sort=? WHERE id=?", (top["s"] or 0) - 1, aid)
+        elif action == "bonus" and bonus.strip().isdigit():
+            await db.run("UPDATE social_accounts SET bonus=? WHERE id=?", min(int(bonus), 200), aid)
+            flash(request, "Bonus yangilandi.")
         return go("/social")
 
     @app.post("/social/add")
     async def social_add(request: Request, token: str = Form(""), url: str = Form(...), title: str = Form(""),
-                         image_url: str = Form(""), image: UploadFile | None = File(None)):
+                         account_id: str = Form(""), image_url: str = Form(""), image: UploadFile | None = File(None)):
         if r := await guard(request, "social", token):
             return r
         m = IG_RE.search(url.strip())
@@ -174,14 +244,15 @@ def register(app, db, bot, page, guard, flash, go):
             flash(request, str(e), "err")
             return go("/social")
         top = await db.one("SELECT MIN(sort) s FROM insta_posts")
-        await db.run("INSERT INTO insta_posts (url, code, kind, title, image, sort, created_at) VALUES (?,?,?,?,?,?,?)",
+        await db.run("INSERT INTO insta_posts (url, code, kind, title, image, sort, account_id, created_at) "
+                     "VALUES (?,?,?,?,?,?,?,?)",
                      f"https://www.instagram.com/{'p' if kind == 'p' else 'reel'}/{code}/", code, kind,
                      title.strip()[:80] or None, img, ((top["s"] or 0) - 1) if top else 0,
-                     now().strftime("%Y-%m-%d %H:%M:%S"))
+                     int(account_id) if account_id.isdigit() else None, now().strftime("%Y-%m-%d %H:%M:%S"))
         flash(request, "Post qo'shildi. Ilovada «Instagram'imizdan» qatorida birinchi bo'lib chiqadi.")
         return go("/social")
 
-    @app.post("/social/{pid}/{action}")
+    @app.post("/social/post/{pid}/{action}")
     async def social_action(request: Request, pid: int, action: str, token: str = Form("")):
         if r := await guard(request, "social", token):
             return r
@@ -194,6 +265,108 @@ def register(app, db, bot, page, guard, flash, go):
             top = await db.one("SELECT MIN(sort) s FROM insta_posts")
             await db.run("UPDATE insta_posts SET sort=? WHERE id=?", (top["s"] or 0) - 1, pid)
         return go("/social")
+
+    # --- maxfiy so'z ---
+    @app.post("/social/word/add")
+    async def word_add(request: Request, token: str = Form(""), word: str = Form(...), stars: str = Form("10"),
+                       note: str = Form(""), until: str = Form("")):
+        if r := await guard(request, "social", token):
+            return r
+        w = word.strip().upper()[:30]
+        if len(db.norm_word(w)) < 3:
+            flash(request, "So'z kamida 3 harf bo'lsin.", "err")
+            return go("/social")
+        if any(db.norm_word(x["word"]) == db.norm_word(w) and x["active"] for x in await db.secret_words()):
+            flash(request, "Bu so'z allaqachon faol.", "err")
+            return go("/social")
+        exp = until + " 23:59:59" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", until.strip()) else None
+        n = min(int(stars), 100) if stars.strip().isdigit() else 10
+        await db.run("INSERT INTO secret_words (word, stars, note, expires_at, created_at) VALUES (?,?,?,?,?)",
+                     w, n, note.strip()[:120] or None, exp, now().strftime("%Y-%m-%d %H:%M:%S"))
+        flash(request, f"«{w}» qo'shildi. Reelsda shu so'zni ayting — topgan bolaga +{n} yulduz.")
+        return go("/social")
+
+    @app.post("/social/word/{wid}/{action}")
+    async def word_action(request: Request, wid: int, action: str, token: str = Form("")):
+        if r := await guard(request, "social", token):
+            return r
+        if action == "toggle":
+            await db.run("UPDATE secret_words SET active=1-active WHERE id=?", wid)
+        elif action == "delete":
+            await db.run("DELETE FROM secret_words WHERE id=?", wid)
+        return go("/social")
+
+    # --- konkurs ---
+    @app.post("/social/give/add")
+    async def give_add(request: Request, token: str = Form(""), title: str = Form(...), prize: str = Form(...),
+                       ends: str = Form(...), need_follow: str = Form(""), announce: str = Form("")):
+        if r := await guard(request, "social", token):
+            return r
+        e = ends.strip().replace("T", " ")[:16]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", e) or e <= now().strftime("%Y-%m-%d %H:%M"):
+            flash(request, "Tugash vaqtini kelajakdagi sana qilib tanlang.", "err")
+            return go("/social")
+        if await db.giveaway_active():
+            flash(request, "Avval hozirgi konkursni yakunlang.", "err")
+            return go("/social")
+        await db.run("INSERT INTO giveaways (title, prize, ends_at, need_follow, created_at) VALUES (?,?,?,?,?)",
+                     title.strip()[:80], prize.strip()[:80], e, 1 if need_follow else 0,
+                     now().strftime("%Y-%m-%d %H:%M:%S"))
+        flash(request, "Konkurs boshlandi. Ilovada bosh ekranda ko'rinadi. E'lon uchun «Xabar yuborish» bo'limidan foydalaning.")
+        return go("/social")
+
+    @app.post("/social/give/{gid}/{action}")
+    async def give_action(request: Request, gid: int, action: str, token: str = Form("")):
+        if r := await guard(request, "social", token):
+            return r
+        g = await db.one("SELECT * FROM giveaways WHERE id=?", gid)
+        if not g:
+            return go("/social")
+        if action == "draw":
+            if g["winner_parent"]:
+                flash(request, "G'olib allaqachon aniqlangan.", "err")
+                return go("/social")
+            w = await db.giveaway_draw(gid)
+            if not w:
+                flash(request, "Hali qatnashchi yo'q.", "err")
+                return go("/social")
+            c = await db.child(w["child_id"]) if w["child_id"] else None
+            p = await db.get_parent(w["parent_id"])
+            name = c["name"] if c else "Farzandingiz"
+            info = await db.store_info()
+            sent = await notify(w["parent_id"], f"🎉 <b>Tabriklaymiz!</b> «{_h.escape(g['title'])}» konkursida {name} g'olib bo'ldi!\n\n"
+                                                f"🎁 Sovg'a: <b>{_h.escape(g['prize'])}</b>\n"
+                                                f"Kiddy Toys do'konidan olib keting" +
+                                                (f": {_h.escape(info['address'])}" if info["address"] else "") + ".")
+            flash(request, f"G'olib: {name} ({(p['full_name'] if p and 'full_name' in p.keys() else '') or w['parent_id']})."
+                           + (" Botga xabar yuborildi." if sent else " Bot xabari yuborilmadi."))
+        elif action == "close":
+            await db.run("UPDATE giveaways SET active=0 WHERE id=?", gid)
+        return go("/social")
+
+    # --- haftaning rasmi ---
+    @app.post("/contest/{eid}/weekart")
+    async def contest_weekart(request: Request, eid: int, token: str = Form("")):
+        if r := await guard(request, "contest", token):
+            return r
+        e = await db.one("SELECT * FROM contest WHERE id=?", eid)
+        if not e:
+            return go("/contest")
+        first = not e["week_art"]
+        await db.run("UPDATE contest SET week_art=? WHERE id=?", now().strftime("%Y-%m-%d %H:%M:%S"), eid)
+        if first:
+            bonus = int(await db.setting("week_art_bonus") or 0)
+            c = await db.child(e["child_id"]) if e["child_id"] else None
+            if c and bonus:
+                await db.add_stars(c["id"], bonus)
+            ig = await db.main_insta()
+            await notify(e["parent_id"], f"🌟 <b>{c['name'] if c else 'Farzandingiz'}ning rasmi «Haftaning rasmi» bo'ldi!</b>\n\n"
+                                         + (f"+{bonus} yulduz sovg'a qilindi. " if c and bonus else "")
+                                         + "Rasm Kiddy TV ilovasida ko'rinadi"
+                                         + (f" va tez orada Instagram sahifamizda chiqadi: instagram.com/{ig}" if ig else "")
+                                         + "\nDo'stlaringizga ulashing!")
+        flash(request, "«Haftaning rasmi» belgilandi. Ilova bosh ekranida chiqadi. Instagram uchun rasmni yuklab oling.")
+        return go("/contest")
 
     # ---------- bannerlar ----------
     @app.get("/banners", response_class=HTMLResponse)

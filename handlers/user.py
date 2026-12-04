@@ -53,13 +53,21 @@ async def send_store_ad(message: Message, db: DB, force=False):
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
     caption = await store_ad_caption(db)
     mp = await db.setting("store_map")
-    ig = await db.setting("insta_user")
-    row = []
+    rows = []
     if mp.startswith("https://"):
-        row.append(InlineKeyboardButton(text="📍 Xaritada ochish", url=mp))
-    if ig:
-        row.append(InlineKeyboardButton(text="📸 Instagram", url=f"https://instagram.com/{ig}"))
-    kb_ = InlineKeyboardMarkup(inline_keyboard=[row]) if row else None
+        rows.append([InlineKeyboardButton(text="📍 Xaritada ochish", url=mp)])
+    urls = {"instagram": ("📸", "https://instagram.com/{}"), "tiktok": ("🎵", "https://www.tiktok.com/@{}"),
+            "youtube": ("▶️", "https://www.youtube.com/@{}"), "facebook": ("📘", "https://facebook.com/{}"),
+            "telegram": ("✈️", "https://t.me/{}")}
+    social = []
+    for a in (await db.social_accounts())[:4]:
+        ic, u = urls.get(a["net"], ("🔗", "https://{}"))
+        h = a["handle"].lstrip("@")
+        if not h.lstrip("-").isdigit():
+            social.append(InlineKeyboardButton(text=f"{ic} {h}", url=u.format(h)))
+    for i in range(0, len(social), 2):
+        rows.append(social[i:i + 2])
+    kb_ = InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
     photo = await db.setting("store_photo")
     try:
         if photo:

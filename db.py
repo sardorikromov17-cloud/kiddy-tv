@@ -162,6 +162,43 @@ CREATE TABLE IF NOT EXISTS insta_posts (
     sort INTEGER DEFAULT 0,
     created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS social_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    net TEXT NOT NULL,               -- instagram / tiktok / youtube / facebook / telegram
+    handle TEXT NOT NULL,            -- sahifa nomi (@siz)
+    title TEXT,
+    bonus INTEGER DEFAULT 20,
+    active INTEGER DEFAULT 1,
+    sort INTEGER DEFAULT 0,
+    created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS secret_words (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    word TEXT NOT NULL,
+    stars INTEGER DEFAULT 10,
+    note TEXT,
+    active INTEGER DEFAULT 1,
+    expires_at TEXT,
+    created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS giveaways (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    prize TEXT NOT NULL,
+    ends_at TEXT NOT NULL,
+    need_follow INTEGER DEFAULT 1,
+    active INTEGER DEFAULT 1,
+    winner_parent INTEGER,
+    winner_child INTEGER,
+    created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS giveaway_entries (
+    giveaway_id INTEGER NOT NULL,
+    parent_id INTEGER NOT NULL,
+    child_id INTEGER,
+    created_at TEXT,
+    PRIMARY KEY (giveaway_id, parent_id)
+);
 CREATE TABLE IF NOT EXISTS social_claims (
     parent_id INTEGER NOT NULL,
     net TEXT NOT NULL,               -- instagram / telegram / share:<kun>
@@ -291,6 +328,8 @@ DEFAULT_SETTINGS = {
     "tg_bonus": "15",
     "share_bonus": "3",             # rasmni storyga ulashganga (kuniga 1 marta)
     "show_insta": "1",              # ilova bosh ekranida Instagram postlari
+    "social_migrated": "",
+    "week_art_bonus": "30",         # «Haftaning rasmi» bo'lgan bolaga
     "chat_auto": "Xabaringiz qabul qilindi! Kiddy Toys xodimlari tez orada javob beradi.",
 }
 
@@ -359,7 +398,9 @@ class DB:
                     "ALTER TABLE parents ADD COLUMN ref_awarded INTEGER DEFAULT 0",
                     "ALTER TABLE contest ADD COLUMN exhibit INTEGER DEFAULT 0",
                     "ALTER TABLE coupons ADD COLUMN reminded INTEGER DEFAULT 0",
-                    "ALTER TABLE gift_orders ADD COLUMN reminded INTEGER DEFAULT 0"]:
+                    "ALTER TABLE gift_orders ADD COLUMN reminded INTEGER DEFAULT 0",
+                    "ALTER TABLE insta_posts ADD COLUMN account_id INTEGER",
+                    "ALTER TABLE contest ADD COLUMN week_art TEXT"]:
             try:
                 await self.conn.execute(sql)
             except Exception:
@@ -369,6 +410,26 @@ class DB:
             "UPDATE children SET total_stars = COALESCE((SELECT SUM(stars) FROM views v WHERE v.child_id=children.id),0)"
             " + COALESCE((SELECT SUM(stars) FROM game_plays g WHERE g.child_id=children.id),0) WHERE total_stars IS NULL")
         await self.conn.commit()
+        await self.migrate_social()
+
+    async def migrate_social(self):
+        """Eski sozlamadagi bitta Instagram / Telegram kanalni sahifalar ro'yxatiga ko'chirish (bir marta)."""
+        if (await self.one("SELECT COUNT(*) c FROM social_accounts"))["c"] or await self.setting("social_migrated") == "1":
+            return
+        ig = await self.setting("insta_user")
+        if ig:
+            aid = await self.run("INSERT INTO social_accounts (net, handle, title, bonus, sort, created_at) "
+                                 "VALUES ('instagram',?,?,?,0,?)", ig, "Kiddy Toys", int(await self.setting("insta_bonus") or 20),
+                                 iso(now()))
+            await self.run("UPDATE social_claims SET net=? WHERE net='instagram'", f"acc:{aid}")
+            await self.run("UPDATE insta_posts SET account_id=? WHERE account_id IS NULL", aid)
+        ch = await self.setting("tg_channel")
+        if ch:
+            aid = await self.run("INSERT INTO social_accounts (net, handle, title, bonus, sort, created_at) "
+                                 "VALUES ('telegram',?,?,?,1,?)", ch, "Telegram kanal",
+                                 int(await self.setting("tg_bonus") or 15), iso(now()))
+            await self.run("UPDATE social_claims SET net=? WHERE net='telegram'", f"acc:{aid}")
+        await self.set_setting("social_migrated", "1")
 
     async def close(self):
         if self.conn:
@@ -1004,6 +1065,77 @@ class DB:
         if child_id and stars:
             await self.add_stars(child_id, stars)
         return stars
+
+    async def social_accounts(self, only_active=True):
+        return await self.all("SELECT * FROM social_accounts" + (" WHERE active=1" if only_active else "")
+                              + " ORDER BY sort, id")
+
+    async def main_insta(self):
+        r = await self.one("SELECT handle FROM social_accounts WHERE active=1 AND net='instagram' ORDER BY sort, id LIMIT 1")
+        return r["handle"] if r else ""
+
+    async def account_stats(self):
+        return {r["net"]: r["c"] for r in await self.all(
+            "SELECT net, COUNT(*) c FROM social_claims WHERE net LIKE 'acc:%' GROUP BY net")}
+
+    # --- maxfiy so'z (Reels ichida aytiladi) ---
+    @staticmethod
+    def norm_word(w: str) -> str:
+        w = (w or "").upper().replace("‘", "'").replace("’", "'").replace("`", "'").replace("ʻ", "'").replace("ʼ", "'")
+        return re.sub(r"[^A-Z0-9'А-ЯЁЎҚҒҲ]", "", w)
+
+    async def secret_words(self):
+        return await self.all("SELECT w.*, (SELECT COUNT(*) FROM social_claims c WHERE c.net='word:'||w.id) used "
+                              "FROM secret_words w ORDER BY w.active DESC, w.id DESC")
+
+    async def try_word(self, parent_id, child_id, word):
+        """-> (holat, yulduz): ok / used / wrong"""
+        w = self.norm_word(word)
+        if not w:
+            return "wrong", 0
+        for r in await self.all("SELECT * FROM secret_words WHERE active=1 AND (expires_at IS NULL OR expires_at>=?)",
+                                iso(now())):
+            if self.norm_word(r["word"]) == w:
+                got = await self.social_claim(parent_id, child_id, f"word:{r['id']}", r["stars"])
+                return ("ok", got) if got else ("used", 0)
+        return "wrong", 0
+
+    # --- haftaning rasmi ---
+    async def week_art(self, days=14):
+        return await self.one("SELECT t.id, t.week_art, ch.name FROM contest t LEFT JOIN children ch ON ch.id=t.child_id "
+                              "WHERE t.week_art IS NOT NULL AND t.week_art>=? ORDER BY t.week_art DESC LIMIT 1",
+                              iso(now() - timedelta(days=days)))
+
+    # --- konkurs (giveaway) ---
+    async def giveaway_active(self):
+        return await self.one("SELECT * FROM giveaways WHERE active=1 AND winner_parent IS NULL "
+                              "ORDER BY id DESC LIMIT 1")
+
+    async def giveaway_last(self):
+        return await self.one("SELECT g.*, ch.name winner_name FROM giveaways g LEFT JOIN children ch "
+                              "ON ch.id=g.winner_child WHERE g.active=1 ORDER BY g.id DESC LIMIT 1")
+
+    async def giveaways(self):
+        return await self.all("SELECT g.*, ch.name winner_name, (SELECT COUNT(*) FROM giveaway_entries e "
+                              "WHERE e.giveaway_id=g.id) n FROM giveaways g LEFT JOIN children ch ON ch.id=g.winner_child "
+                              "ORDER BY g.id DESC LIMIT 30")
+
+    async def giveaway_join(self, gid, parent_id, child_id):
+        if await self.one("SELECT 1 FROM giveaway_entries WHERE giveaway_id=? AND parent_id=?", gid, parent_id):
+            return False
+        await self.run("INSERT INTO giveaway_entries (giveaway_id, parent_id, child_id, created_at) VALUES (?,?,?,?)",
+                       gid, parent_id, child_id, iso(now()))
+        return True
+
+    async def giveaway_draw(self, gid):
+        """Tasodifiy g'olib (har bir oila bir marta). -> yozuv yoki None"""
+        rows = await self.all("SELECT * FROM giveaway_entries WHERE giveaway_id=?", gid)
+        if not rows:
+            return None
+        w = secrets.choice(rows)
+        await self.run("UPDATE giveaways SET winner_parent=?, winner_child=? WHERE id=?",
+                       w["parent_id"], w["child_id"], gid)
+        return w
 
     async def social_stats(self):
         r = {}

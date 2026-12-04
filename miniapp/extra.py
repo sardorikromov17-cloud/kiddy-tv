@@ -1,6 +1,7 @@
 """Mini App: davom ettirish, sevimlilar, qidiruv, seriya, daraja/nishonlar, sovg'alar, banner, savollar."""
 import logging
 import time as _time
+from datetime import timedelta as _td
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse, Response
@@ -50,23 +51,51 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
         return f"/api/img/{kind}/{row['id']}" if row["image"] else None
 
     # ---------- ijtimoiy tarmoqlar ----------
-    opened: dict[tuple[int, str], float] = {}
-    WAIT = 12  # Instagram ochilgandan keyin bonus so'rash uchun kamida shuncha soniya
+    opened: dict[tuple[int, int], float] = {}
+    word_fails: dict[int, list[float]] = {}
+    WAIT = 12  # sahifa ochilgandan keyin bonus so'rash uchun kamida shuncha soniya
+    NET_URL = {"instagram": "https://instagram.com/{}", "tiktok": "https://www.tiktok.com/@{}",
+               "youtube": "https://www.youtube.com/@{}", "facebook": "https://facebook.com/{}",
+               "telegram": "https://t.me/{}"}
 
-    def post_out(r):
-        return {"id": r["id"], "url": r["url"], "code": r["code"], "kind": r["kind"], "title": r["title"] or "",
-                "img": img_url("insta", r)}
+    def acc_out(a, claimed=None):
+        h = a["handle"].lstrip("@")
+        return {"id": a["id"], "net": a["net"], "handle": h, "title": a["title"] or "", "bonus": a["bonus"] or 0,
+                "url": NET_URL.get(a["net"], "https://{}").format(h),
+                "claimed": bool(claimed and f"acc:{a['id']}" in claimed)}
+
+    async def posts_out():
+        acc = {a["id"]: a["handle"] for a in await db.social_accounts(only_active=False)}
+        return [{"id": r["id"], "url": r["url"], "code": r["code"], "kind": r["kind"], "title": r["title"] or "",
+                 "img": img_url("insta", r), "handle": acc.get(r["account_id"], "")} for r in await db.insta_posts()]
+
+    async def extras(p):
+        """Haftaning rasmi va konkurs — bosh ekran va ijtimoiy sahifa uchun."""
+        wa = await db.week_art()
+        art = {"id": wa["id"], "name": wa["name"] or "", "img": f"/api/img/art/{wa['id']}"} if wa else None
+        g = await db.giveaway_last()
+        give = None
+        if g:
+            ended = g["ends_at"] < now().strftime("%Y-%m-%d %H:%M")
+            recent_win = g["winner_parent"] and g["ends_at"] >= (now() - _td(days=7)).strftime("%Y-%m-%d")
+            if not g["winner_parent"] or recent_win:
+                joined = await db.one("SELECT 1 FROM giveaway_entries WHERE giveaway_id=? AND parent_id=?",
+                                      g["id"], p["tg_id"])
+                n = (await db.one("SELECT COUNT(*) c FROM giveaway_entries WHERE giveaway_id=?", g["id"]))["c"]
+                give = {"id": g["id"], "title": g["title"], "prize": g["prize"], "ends": g["ends_at"][:16],
+                        "ended": ended, "joined": bool(joined), "n": n, "need_follow": bool(g["need_follow"]),
+                        "winner": g["winner_name"] if g["winner_parent"] else None,
+                        "me_won": g["winner_parent"] == p["tg_id"]}
+        return art, give
 
     async def social_home(p):
         st = await db.settings()
         claimed = await db.social_claimed(p["tg_id"])
-        posts = [post_out(r) for r in (await db.insta_posts())[:10]] if st["show_insta"] == "1" else []
-        follow = None
-        if st["insta_user"] and "instagram" not in claimed and int(st["insta_bonus"] or 0) > 0:
-            follow = {"net": "instagram", "bonus": int(st["insta_bonus"])}
-        elif st["tg_channel"] and "telegram" not in claimed and int(st["tg_bonus"] or 0) > 0:
-            follow = {"net": "telegram", "bonus": int(st["tg_bonus"])}
-        return {"insta": posts, "insta_user": st["insta_user"], "follow": follow}
+        posts = (await posts_out())[:10] if st["show_insta"] == "1" else []
+        follow = next((acc_out(a) for a in await db.social_accounts()
+                       if f"acc:{a['id']}" not in claimed and (a["bonus"] or 0) > 0), None)
+        art, give = await extras(p)
+        return {"insta": posts, "insta_user": await db.main_insta(), "follow": follow, "art": art, "give": give}
 
     @app.get("/api/social")
     async def social(request: Request):
@@ -76,23 +105,30 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
         st = await db.settings()
         claimed = await db.social_claimed(p["tg_id"])
         today = now().date().isoformat()
-        return {"ok": True, "posts": [post_out(r) for r in await db.insta_posts()],
-                "insta_user": st["insta_user"], "insta_bonus": int(st["insta_bonus"] or 0),
-                "tg_channel": st["tg_channel"], "tg_bonus": int(st["tg_bonus"] or 0),
-                "share_bonus": int(st["share_bonus"] or 0),
-                "claimed": {"instagram": "instagram" in claimed, "telegram": "telegram" in claimed,
-                            "share": f"share:{today}" in claimed},
+        art, give = await extras(p)
+        words = (await db.one("SELECT COUNT(*) c FROM secret_words WHERE active=1 AND (expires_at IS NULL OR expires_at>=?)",
+                              now().strftime("%Y-%m-%d %H:%M:%S")))["c"]
+        return {"ok": True, "posts": await posts_out(),
+                "accounts": [acc_out(a, claimed) for a in await db.social_accounts()],
+                "insta_user": await db.main_insta(), "share_bonus": int(st["share_bonus"] or 0),
+                "shared_today": f"share:{today}" in claimed, "words": words > 0, "art": art, "give": give,
                 "child": c["name"] if c else ""}
+
+    async def get_acc(d):
+        try:
+            aid = int(d.get("id", 0) or 0)
+        except (TypeError, ValueError):
+            return None
+        return await db.one("SELECT * FROM social_accounts WHERE id=? AND active=1", aid)
 
     @app.post("/api/social/open")
     async def social_open(request: Request):
         p, _, _ = await child_ctx(request)
         if not p:
             return err("auth", 401)
-        d = await body(request)
-        net = str(d.get("net", ""))
-        if net in ("instagram", "telegram"):
-            opened[(p["tg_id"], net)] = _time.time()
+        a = await get_acc(await body(request))
+        if a:
+            opened[(p["tg_id"], a["id"])] = _time.time()
         return {"ok": True}
 
     @app.post("/api/social/claim")
@@ -102,21 +138,12 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
             return err("auth", 401)
         if not c:
             return err("Avval bolani qo'shing.")
-        d = await body(request)
-        net = str(d.get("net", ""))
-        st = await db.settings()
-        if net == "instagram":
-            if not st["insta_user"]:
-                return err("Hozircha yoqilmagan.")
-            t = opened.get((p["tg_id"], net))
-            if not t:
-                return err("Avval «Obuna bo'lish» tugmasini bosib, Instagram sahifamizni oching.")
-            if _time.time() - t < WAIT:
-                return err("Instagram'da «Follow / Obuna bo'lish» tugmasini bosing, keyin qayting.")
-            stars = int(st["insta_bonus"] or 0)
-        elif net == "telegram":
-            ch = st["tg_channel"].strip()
-            if not ch or not bot:
+        a = await get_acc(await body(request))
+        if not a:
+            return err("Sahifa topilmadi.")
+        if a["net"] == "telegram":
+            ch = a["handle"].strip()
+            if not bot:
                 return err("Hozircha yoqilmagan.")
             try:
                 m = await bot.get_chat_member(ch if ch.startswith("@") or ch.lstrip("-").isdigit() else "@" + ch,
@@ -127,12 +154,55 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
                 return err("Obunani tekshirib bo'lmadi. Birozdan keyin urinib ko'ring.")
             if not ok:
                 return err("Siz hali kanalga obuna bo'lmagansiz. Avval obuna bo'ling.")
-            stars = int(st["tg_bonus"] or 0)
         else:
-            return err("Noma'lum")
-        got = await db.social_claim(p["tg_id"], c["id"], net, stars)
+            t = opened.get((p["tg_id"], a["id"]))
+            if not t:
+                return err("Avval «Obuna bo'lish» tugmasini bosib, sahifamizni oching.")
+            if _time.time() - t < WAIT:
+                return err("Sahifada «Follow / Obuna bo'lish» tugmasini bosing, keyin qayting.")
+        got = await db.social_claim(p["tg_id"], c["id"], f"acc:{a['id']}", a["bonus"] or 0)
         child = await db.child(c["id"])
         return {"ok": True, "stars_added": got, "again": got == 0, "stars": child["stars"], "name": c["name"]}
+
+    @app.post("/api/word")
+    async def secret_word(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p:
+            return err("auth", 401)
+        if not c:
+            return err("Avval bolani qo'shing.")
+        t = _time.time()
+        fails = [x for x in word_fails.get(p["tg_id"], []) if t - x < 3600]
+        word_fails[p["tg_id"]] = fails
+        if len(fails) >= 8:
+            return err("Juda ko'p urinish. Bir soatdan keyin qayta yozing.", 429)
+        d = await body(request)
+        res, got = await db.try_word(p["tg_id"], c["id"], str(d.get("word", ""))[:40])
+        if res == "wrong":
+            fails.append(t)
+            return err("Bunday so'z yo'q. Reelsni oxirigacha ko'rib, qayta urinib ko'r!")
+        child = await db.child(c["id"])
+        return {"ok": True, "stars_added": got, "used": res == "used", "stars": child["stars"], "name": c["name"]}
+
+    @app.post("/api/giveaway/join")
+    async def giveaway_join(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p:
+            return err("auth", 401)
+        if not c:
+            return err("Avval bolani qo'shing.")
+        g = await db.giveaway_active()
+        if not g or g["ends_at"] < now().strftime("%Y-%m-%d %H:%M"):
+            return err("Konkurs yakunlangan.")
+        if g["need_follow"]:
+            accs = [a for a in await db.social_accounts() if a["net"] == "instagram"] or await db.social_accounts()
+            claimed = await db.social_claimed(p["tg_id"])
+            miss = [a for a in accs if f"acc:{a['id']}" not in claimed]
+            if miss:
+                return err("Avval sahifalarimizga obuna bo'ling: " + ", ".join("@" + a["handle"].lstrip("@") for a in miss))
+        await db.giveaway_join(g["id"], p["tg_id"], c["id"])
+        n = (await db.one("SELECT COUNT(*) c FROM giveaway_entries WHERE giveaway_id=?", g["id"]))["c"]
+        return {"ok": True, "n": n}
 
     @app.post("/api/story")
     async def story_upload(request: Request):
@@ -274,10 +344,13 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
 
     @app.get("/api/img/{kind}/{rid}")
     async def img(kind: str, rid: int):
-        table = {"gift": "gifts", "banner": "banners", "insta": "insta_posts"}.get(kind)
-        if not table:
-            return Response(status_code=404)
-        r = await db.one(f"SELECT image FROM {table} WHERE id=?", rid)
+        if kind == "art":
+            r = await db.one("SELECT file_id AS image FROM contest WHERE id=? AND week_art IS NOT NULL", rid)
+        else:
+            table = {"gift": "gifts", "banner": "banners", "insta": "insta_posts"}.get(kind)
+            if not table:
+                return Response(status_code=404)
+            r = await db.one(f"SELECT image FROM {table} WHERE id=?", rid)
         if not r or not r["image"]:
             return Response(status_code=404)
         src = r["image"]
