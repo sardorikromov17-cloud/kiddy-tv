@@ -588,7 +588,35 @@ async function taskDone(id){
 
 // ---------- ingliz tili ----------
 let ENG = null, ENGHUB = null;
-function say(w){ try{ const u = new SpeechSynthesisUtterance(w); u.lang = "en-US"; u.rate = .8; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
+// So'zni ovoz chiqarib o'qish: avval serverdagi mp3 (iPhone Telegram'ida ham ishlaydi),
+// bo'lmasa telefonning o'z ovozi. Bitta audio element qayta ishlatiladi (iOS ruxsati saqlanadi).
+let _ttsAudio = null;
+const ttsUrl = (w, lang) => `/api/tts?l=${lang}&t=${encodeURIComponent(w)}`;
+function sayLocal(w, lang){
+  try{
+    const ss = window.speechSynthesis; if (!ss) return;
+    const u = new SpeechSynthesisUtterance(w);
+    u.lang = lang === "uz" ? "uz-UZ" : lang === "ru" ? "ru-RU" : "en-US"; u.rate = .8;
+    const v = (ss.getVoices() || []).find((x) => x.lang && x.lang.toLowerCase().startsWith(u.lang.slice(0, 2)));
+    if (v) u.voice = v;
+    if (ss.speaking || ss.pending) ss.cancel();
+    setTimeout(() => { ss.speak(u); try{ ss.resume(); }catch(e){} }, 30);
+  }catch(e){}
+}
+function say(w, lang){
+  w = String(w || "").trim(); lang = lang || "en"; if (!w) return;
+  let done = false;
+  const fallback = () => { if (done) return; done = true; sayLocal(w, lang); };
+  try{
+    const a = _ttsAudio || (_ttsAudio = new Audio());
+    a.pause(); a.onerror = fallback; a.onplaying = () => { done = true; };
+    a.src = ttsUrl(w, lang); a.load();
+    const p = a.play(); if (p && p.catch) p.catch(fallback);
+    setTimeout(() => { if (!done && a.paused) fallback(); }, 2500);
+  }catch(e){ fallback(); }
+}
+/** Ovozni oldindan yuklab qo'yadi — tugma bosilganda darhol eshitiladi */
+function preloadSay(w, lang){ try{ if (w) fetch(ttsUrl(String(w).trim(), lang || "en")).catch(() => {}); }catch(e){} }
 async function vEng(){
   ENGHUB = null;
   $app.innerHTML = kidHead("Ingliz tili") + `<div class="pad" id="eng"><div class="empty">Yuklanmoqda...</div></div>`;
@@ -651,6 +679,7 @@ function drawEng(){
         <button class="btn" style="width:auto;padding:0 24px" ${sayBtn()}>${ico("M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14","#fff",22)} Eshitish</button>
       </div>
       <button class="btn green" onclick="engQuiz()">Tushundim — tekshiramiz</button></div>`;
+    if (!ENG._pre){ ENG._pre = 1; ENG.words.forEach((x) => preloadSay(x.en)); }
     say(w.en);
   } else if (ENG.phase === "quiz"){
     box.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">${head}${bar}
@@ -1132,7 +1161,7 @@ function vLetters(){ quiz("letters","Harflar",()=>{
   return {prompt:`<h1 style="font-size:30px">«${ans}» harfini top</h1><button class="btn ghost" style="width:auto;align-self:center" onclick="sayIt('${ans}')">${ico("M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 010 7","#1F2A6B",22)} Eshitish</button>`,
     options: opts.map(l=>({html:`<span class="big" style="font-size:52px">${l}</span>`, ok:l===ans, label:l, cls:"t-red"}))};
 }); }
-function sayIt(t){ try{ const u = new SpeechSynthesisUtterance(t); u.lang="uz-UZ"; speechSynthesis.cancel(); speechSynthesis.speak(u);}catch(e){} }
+function sayIt(t){ say(t, "uz"); }
 function vMath(){ quiz("math","Qo'shamiz",()=>{
   const a = 1+rnd(5), b = 1+rnd(5), sum = a+b, sh = rnd(8);
   const opts = shuffle([sum, ...shuffle([2,3,4,5,6,7,8,9,10].filter(x=>x!==sum)).slice(0,2)]);

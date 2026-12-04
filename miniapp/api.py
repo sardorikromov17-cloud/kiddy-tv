@@ -21,6 +21,7 @@ import config
 from db import DB, age_of, hash_pin, now, parse_birth
 
 HERE = os.path.dirname(__file__)
+log = logging.getLogger(__name__)
 INIT_MAX_AGE = 24 * 3600
 YT_ID = re.compile(r"(?:youtu\.be/|v=|/embed/|/shorts/|/live/)([A-Za-z0-9_-]{11})")
 PIN_RE = re.compile(r"^\d{4}$")
@@ -118,6 +119,43 @@ def create_miniapp(db: DB, bot: Bot | None, token: str) -> FastAPI:
     async def store_jpg():
         return FileResponse(os.path.join(os.path.dirname(HERE), "assets", "store.jpg"),
                             headers={"Cache-Control": "max-age=86400"})
+
+    # ---------- ovoz (so'zni o'qib berish) ----------
+    # iPhone'dagi Telegram ichida brauzerning o'z ovozi (speechSynthesis) ko'pincha jim qoladi,
+    # shuning uchun so'z serverda mp3 qilib beriladi va diskda saqlanadi (keyingi safar darhol).
+    tts_dir = os.path.join(tempfile.gettempdir(), "kiddy_tts")
+    os.makedirs(tts_dir, exist_ok=True)
+
+    @app.get("/api/tts")
+    async def tts(t: str = "", l: str = "en"):
+        text = (t or "").strip()[:80]
+        lang = l if l in ("en", "uz", "ru", "tr") else "en"
+        if not text:
+            return JSONResponse({"error": "matn yo'q"}, status_code=400)
+        key = hashlib.sha1(f"{lang}|{text.lower()}".encode()).hexdigest()
+        path = os.path.join(tts_dir, key + ".mp3")
+        if not os.path.exists(path):
+            import httpx
+            data = b""
+            # O'zbekcha ovoz bo'lmasa — eng yaqini turkcha
+            for tl in ([lang, "tr"] if lang == "uz" else [lang]):
+                try:
+                    async with httpx.AsyncClient(timeout=8) as c:
+                        r = await c.get("https://translate.google.com/translate_tts",
+                                        params={"ie": "UTF-8", "q": text, "tl": tl, "client": "tw-ob", "ttsspeed": "0.8"},
+                                        headers={"User-Agent": "Mozilla/5.0", "Referer": "https://translate.google.com/"})
+                    if r.status_code == 200 and r.headers.get("content-type", "").startswith("audio") and len(r.content) > 500:
+                        data = r.content
+                        break
+                except Exception as e:  # noqa: BLE001
+                    log.warning("tts %s: %s", tl, e)
+            if not data:
+                return JSONResponse({"error": "ovoz olinmadi"}, status_code=502)
+            tmp = path + ".part"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.replace(tmp, path)
+        return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "public, max-age=2592000"})
 
     # ---------- profil ----------
     @app.get("/api/me")
