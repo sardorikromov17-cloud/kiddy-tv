@@ -116,6 +116,17 @@ async def main():
           "joylandi, oilaga xabar")
     r = await c.get("/social/reyting.png")
     check(r.status_code == 200 and r.content[:4] == b"\x89PNG", "reyting muqovasi yasaldi")
+    # topshiriqlar sahifasi
+    r = await c.get("/tasks")
+    check(r.status_code == 200 and "Kitob o'qi" in H(r) and "Ingliz tili mini-darslari" in H(r), "topshiriqlar sahifasi")
+    t = token(r.text)
+    r = await c.post("/tasks/add", data={"token": t, "title": "Gullarga suv quy", "stars": "7", "age_min": "8", "age_max": "3"})
+    row = await db.one("SELECT * FROM tasks WHERE title='Gullarga suv quy'")
+    check(row and row["stars"] == 7 and (row["age_min"], row["age_max"]) == (3, 8), "topshiriq qo'shildi (yosh tartiblandi)")
+    await c.post(f"/tasks/{row['id']}/toggle", data={"token": t})
+    check((await db.one("SELECT active FROM tasks WHERE id=?", row["id"]))["active"] == 0, "o'chirildi")
+    await c.post("/tasks/settings", data={"token": t, "tasks_bonus": "30", "eng_stars": "3"})
+    check(await db.setting("tasks_bonus") == "30" and await db.setting("eng_stars") == "3", "sozlamalar saqlandi")
     print("HAMMASI OK")
 
 asyncio.run(main())

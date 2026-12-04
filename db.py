@@ -223,6 +223,35 @@ CREATE TABLE IF NOT EXISTS bday_posts (
     created_at TEXT,
     PRIMARY KEY (child_id, year)
 );
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    stars INTEGER DEFAULT 10,
+    age_min INTEGER DEFAULT 0,
+    age_max INTEGER DEFAULT 14,
+    active INTEGER DEFAULT 1,
+    sort INTEGER DEFAULT 0,
+    created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS task_done (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL,
+    child_id INTEGER NOT NULL,
+    parent_id INTEGER NOT NULL,
+    week TEXT NOT NULL,              -- 2026-W49
+    status TEXT DEFAULT 'pending',   -- pending / ok / no
+    stars INTEGER DEFAULT 0,
+    created_at TEXT,
+    decided_at TEXT
+);
+CREATE TABLE IF NOT EXISTS eng_done (
+    child_id INTEGER NOT NULL,
+    day INTEGER NOT NULL,            -- dars raqami
+    date TEXT NOT NULL,              -- qaysi kuni o'tildi
+    correct INTEGER DEFAULT 0,
+    stars INTEGER DEFAULT 0,
+    PRIMARY KEY (child_id, day)
+);
 CREATE TABLE IF NOT EXISTS social_claims (
     parent_id INTEGER NOT NULL,
     net TEXT NOT NULL,               -- instagram / telegram / share:<kun>
@@ -354,6 +383,9 @@ DEFAULT_SETTINGS = {
     "show_insta": "1",              # ilova bosh ekranida Instagram postlari
     "social_migrated": "",
     "week_art_bonus": "30",         # «Haftaning rasmi» bo'lgan bolaga
+    "tasks_bonus": "20",            # haftadagi barcha topshiriqni bajarganga
+    "tasks_seed": "",
+    "eng_stars": "2",               # ingliz tili: har to'g'ri javobga (kuniga bir dars)
     "story_bonus": "25",            # do'konda story qilib kassirga ko'rsatganga
     "story_days": "7",              # necha kunda bir marta
     "bday_ask": "1",                # tug'ilgan kundan oldin Instagram tabrigi uchun ruxsat so'rash
@@ -442,6 +474,15 @@ class DB:
         await self.migrate_social()
         await self.run("INSERT OR IGNORE INTO track_links (code, title, created_at) VALUES ('bio', 'Instagram bio sahifasi', ?)",
                        iso(now()))
+        if await self.setting("tasks_seed") != "1":
+            for i, (t, st, a, b) in enumerate([("Kitob o'qi", 10, 3, 14), ("Xonangni yig'", 10, 3, 14),
+                                               ("Buvingga yoki bobongga qo'ng'iroq qil", 5, 2, 14),
+                                               ("Oyingga dasturxon yozishda yordam ber", 10, 4, 14),
+                                               ("Ertalab va kechqurun tishingni yuv", 5, 2, 10),
+                                               ("O'yinchoqlaringni joyiga qo'y", 5, 2, 8)]):
+                await self.run("INSERT INTO tasks (title, stars, age_min, age_max, active, sort, created_at) "
+                               "VALUES (?,?,?,?,?,?,?)", t, st, a, b, 1 if i < 4 else 0, i, iso(now()))
+            await self.set_setting("tasks_seed", "1")
 
     async def migrate_social(self):
         """Eski sozlamadagi bitta Instagram / Telegram kanalni sahifalar ro'yxatiga ko'chirish (bir marta)."""
@@ -1191,6 +1232,79 @@ class DB:
         await self.run("UPDATE giveaways SET winner_parent=?, winner_child=? WHERE id=?",
                        w["parent_id"], w["child_id"], gid)
         return w
+
+    # --- oilaviy topshiriqlar ---
+    @staticmethod
+    def week_key(dt=None):
+        y, w, _ = (dt or now()).isocalendar()
+        return f"{y}-W{w:02d}"
+
+    async def tasks_for(self, child_id, age):
+        wk = self.week_key()
+        rows = await self.all("SELECT * FROM tasks WHERE active=1 AND ? BETWEEN age_min AND age_max ORDER BY sort, id",
+                              age if age is not None else 6)
+        done = {r["task_id"]: r for r in await self.all(
+            "SELECT * FROM task_done WHERE child_id=? AND week=? ORDER BY id", child_id, wk)}
+        return wk, rows, done
+
+    async def task_mark(self, parent_id, child_id, task_id):
+        """Bola «bajardim» dedi. -> yozuv id yoki None (allaqachon yuborilgan/tasdiqlangan)."""
+        wk = self.week_key()
+        r = await self.one("SELECT * FROM task_done WHERE child_id=? AND task_id=? AND week=? ORDER BY id DESC LIMIT 1",
+                           child_id, task_id, wk)
+        if r and r["status"] in ("pending", "ok"):
+            return None
+        return await self.run("INSERT INTO task_done (task_id, child_id, parent_id, week, created_at) VALUES (?,?,?,?,?)",
+                              task_id, child_id, parent_id, wk, iso(now()))
+
+    async def task_decide(self, done_id, parent_id, ok):
+        """Ota-ona tasdiqladi / rad etdi. -> (holat, yozuv, haftalik bonus) holat: ok / no / old"""
+        r = await self.one("SELECT d.*, t.title, t.stars tstars, c.name FROM task_done d JOIN tasks t ON t.id=d.task_id "
+                           "JOIN children c ON c.id=d.child_id WHERE d.id=? AND d.parent_id=?", done_id, parent_id)
+        if not r or r["status"] != "pending":
+            return "old", r, 0
+        stars = r["tstars"] if ok else 0
+        await self.run("UPDATE task_done SET status=?, stars=?, decided_at=? WHERE id=? AND status='pending'",
+                       "ok" if ok else "no", stars, iso(now()), done_id)
+        bonus = 0
+        if ok:
+            await self.add_stars(r["child_id"], stars)
+            c = await self.child(r["child_id"])
+            age = age_of(c["birth_date"], now().date())
+            _, rows, done = await self.tasks_for(r["child_id"], age)
+            if rows and all(done.get(t["id"]) and done[t["id"]]["status"] == "ok" for t in rows):
+                bonus = await self.social_claim(parent_id, r["child_id"], f"tasks:{r['child_id']}:{r['week']}",
+                                                int(await self.setting("tasks_bonus") or 0))
+        return ("ok" if ok else "no"), r, bonus
+
+    async def task_stats(self):
+        wk = self.week_key()
+        return await self.all("SELECT t.*, (SELECT COUNT(*) FROM task_done d WHERE d.task_id=t.id AND d.week=? "
+                              "AND d.status='ok') ok_n, (SELECT COUNT(*) FROM task_done d WHERE d.task_id=t.id AND "
+                              "d.week=? AND d.status='pending') wait_n FROM tasks t ORDER BY t.active DESC, t.sort, t.id",
+                              wk, wk)
+
+    # --- ingliz tili ---
+    async def eng_state(self, child_id):
+        """-> (bugungi dars raqami, bugun o'tilganmi)"""
+        today = now().date().isoformat()
+        last = await self.one("SELECT * FROM eng_done WHERE child_id=? ORDER BY day DESC LIMIT 1", child_id)
+        if not last:
+            return 1, False
+        if last["date"] == today:
+            return last["day"], True
+        return last["day"] + 1, False
+
+    async def eng_finish(self, child_id, correct):
+        day, done = await self.eng_state(child_id)
+        if done:
+            return day, 0
+        correct = max(0, min(int(correct), 5))
+        stars = correct * int(await self.setting("eng_stars") or 0)
+        await self.run("INSERT OR IGNORE INTO eng_done (child_id, day, date, correct, stars) VALUES (?,?,?,?,?)",
+                       child_id, day, now().date().isoformat(), correct, stars)
+        await self.add_stars(child_id, stars)
+        return day, stars
 
     # --- havola kuzatuvi ---
     async def set_source(self, tg_id, code):

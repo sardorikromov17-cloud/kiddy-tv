@@ -454,3 +454,28 @@ async def bday_photo(message: Message, state: FSMContext, db: DB, bot: Bot):
 @router.message(Bday.photo)
 async def bday_wrong(message: Message):
     await message.answer("Iltimos, rasm (foto) yuboring yoki /start bosing.")
+
+
+# ---------- oilaviy topshiriq: ota-ona tasdiqlaydi ----------
+@router.callback_query(F.data.startswith("task:"))
+async def task_answer(call: CallbackQuery, db: DB):
+    parts = call.data.split(":")
+    if len(parts) != 3 or not parts[2].isdigit():
+        await call.answer()
+        return
+    st, r, bonus = await db.task_decide(int(parts[2]), call.from_user.id, parts[1] == "ok")
+    try:
+        await call.message.edit_reply_markup(reply_markup=None)
+    except Exception:
+        pass
+    if st == "old":
+        await call.answer("Bu topshiriq allaqachon ko'rib chiqilgan.")
+        return
+    if st == "ok":
+        text = f"Tasdiqlandi! {r['name']}ga +{r['tstars']} yulduz."
+        if bonus:
+            text += f"\n🏆 Bu haftaning hamma topshiriqlari bajarildi — yana +{bonus} yulduz bonus!"
+    else:
+        text = f"Mayli, {r['name']} yana urinib ko'radi."
+    await call.message.answer(text)
+    await call.answer()

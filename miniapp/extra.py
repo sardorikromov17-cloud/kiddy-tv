@@ -199,6 +199,76 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
         child = await db.child(c["id"])
         return {"ok": True, "stars_added": got, "used": res == "used", "stars": child["stars"], "name": c["name"]}
 
+    # ---------- oilaviy topshiriqlar ----------
+    @app.get("/api/tasks")
+    async def tasks(request: Request):
+        p, c, age = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        wk, rows, done = await db.tasks_for(c["id"], age)
+        items = [{"id": t["id"], "title": t["title"], "stars": t["stars"],
+                  "status": done[t["id"]]["status"] if t["id"] in done else ""} for t in rows]
+        return {"ok": True, "items": items, "done": sum(1 for i in items if i["status"] == "ok"),
+                "bonus": int(await db.setting("tasks_bonus") or 0), "name": c["name"]}
+
+    @app.post("/api/tasks/done")
+    async def task_done(request: Request):
+        p, c, age = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        d = await body(request)
+        try:
+            tid = int(d.get("id", 0) or 0)
+        except (TypeError, ValueError):
+            tid = 0
+        _, rows, _ = await db.tasks_for(c["id"], age)
+        t = next((x for x in rows if x["id"] == tid), None)
+        if not t:
+            return err("Topshiriq topilmadi")
+        did = await db.task_mark(p["tg_id"], c["id"], tid)
+        if not did:
+            return err("Bu topshiriq allaqachon yuborilgan.")
+        sent = False
+        if bot:
+            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+            kb_ = InlineKeyboardMarkup(inline_keyboard=[[
+                InlineKeyboardButton(text="Tasdiqlash — barakalla!", callback_data=f"task:ok:{did}")],
+                [InlineKeyboardButton(text="Hali emas", callback_data=f"task:no:{did}")]])
+            try:
+                import html as _hh
+                await bot.send_message(p["tg_id"], f"✅ <b>{_hh.escape(c['name'])}</b> topshiriqni bajardim deyapti:\n\n"
+                                                   f"<b>«{_hh.escape(t['title'])}»</b>\n\nTasdiqlasangiz, "
+                                                   f"{_hh.escape(c['name'])}ga +{t['stars']} yulduz tushadi.",
+                                       reply_markup=kb_)
+                sent = True
+            except Exception as e:
+                logging.warning("Topshiriq xabari yuborilmadi: %s", e)
+        return {"ok": True, "sent": sent}
+
+    # ---------- ingliz tili ----------
+    @app.get("/api/eng")
+    async def eng(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        import eng_words
+        day, done = await db.eng_state(c["id"])
+        return {"ok": True, "day": day, "done": done, "words": eng_words.lesson(day),
+                "pool": [w[3] for w in eng_words.WORDS], "stars": int(await db.setting("eng_stars") or 0)}
+
+    @app.post("/api/eng/done")
+    async def eng_done(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        d = await body(request)
+        try:
+            correct = int(d.get("correct", 0) or 0)
+        except (TypeError, ValueError):
+            correct = 0
+        day, stars = await db.eng_finish(c["id"], correct)
+        return {"ok": True, "day": day, "stars_added": stars, "stars": (await db.child(c["id"]))["stars"]}
+
     @app.get("/api/storycode")
     async def storycode(request: Request):
         p, c, _ = await child_ctx(request)

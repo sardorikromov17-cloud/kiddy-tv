@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="head"><h1>Oilaviy topshiriqlar va ingliz tili</h1></div>
+
+<section class="card">
+  <h2>Haftalik topshiriqlar ({{ week }})</h2>
+  <p class="muted" style="margin:6px 0 16px">Faol topshiriqlar har hafta ilovada chiqadi (bolaning yoshiga mos). Bola «Bajardim» ni bosadi, ota-onaga botda «Tasdiqlash» tugmasi boradi, tasdiqlansa yulduz tushadi. Haftadagi hammasini bajargan bolaga bonus. Haftasiga 3–5 ta faol topshiriq yetarli.</p>
+  <form method="post" action="/tasks/add" class="form">
+    <input type="hidden" name="token" value="{{ csrf }}">
+    <label class="f" style="grid-column:span 2">Topshiriq<input name="title" required maxlength="80" placeholder="Gullarga suv quy"></label>
+    <label class="f">Yulduz<input name="stars" type="number" min="1" max="100" value="10"></label>
+    <label class="f">Yoshdan<input name="age_min" type="number" min="0" max="14" value="3"></label>
+    <label class="f">Yoshgacha<input name="age_max" type="number" min="0" max="14" value="14"></label>
+    <button class="btn green" type="submit">Qo'shish</button>
+  </form>
+  <div class="tbl" style="margin-top:14px"><table>
+    <thead><tr><th>Topshiriq</th><th>Yosh</th><th>Yulduz</th><th>Bu hafta bajarildi</th><th>Kutilmoqda</th><th></th></tr></thead>
+    <tbody>
+    {% for t in rows %}
+    <tr style="{{ 'opacity:.55' if not t.active }}">
+      <td><b>{{ t.title }}</b>{% if not t.active %} <span class="muted">· o'chirilgan</span>{% endif %}</td>
+      <td>{{ t.age_min }}–{{ t.age_max }}</td><td>+{{ t.stars }}</td><td>{{ t.ok_n }}</td><td>{{ t.wait_n }}</td>
+      <td class="row">
+        <form method="post" action="/tasks/{{ t.id }}/toggle"><input type="hidden" name="token" value="{{ csrf }}"><button class="btn ghost sm" type="submit">{{ 'O\'chirish' if t.active else 'Yoqish' }}</button></form>
+        <form method="post" action="/tasks/{{ t.id }}/delete"><input type="hidden" name="token" value="{{ csrf }}"><button class="btn red sm" type="submit" data-confirm="Butunlay o'chirilsinmi? ✓">Butunlay</button></form>
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="6" class="muted">Topshiriq yo'q.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>Ingliz tili mini-darslari</h2>
+  <p class="muted" style="margin:6px 0 12px">Har kuni 5 ta yangi so'z: rasm, talaffuz (telefon ovozi bilan), o'zbekcha tarjima va kichik test. Kuniga bitta dars uchun yulduz beriladi, takrorlash bepul. 90 ta so'z (18 dars), keyin boshidan takrorlanadi.</p>
+  <p style="margin:0"><b>{{ eng.n }}</b> ta dars o'tildi, <b>{{ eng.k }}</b> ta bola — oxirgi 7 kunda.</p>
+</section>
+
+<section class="card">
+  <h2>Sozlamalar</h2>
+  <form method="post" action="/tasks/settings" class="form">
+    <input type="hidden" name="token" value="{{ csrf }}">
+    <label class="f">Haftadagi hamma topshiriq uchun bonus<input name="tasks_bonus" type="number" min="0" max="200" value="{{ st.tasks_bonus }}"></label>
+    <label class="f">Ingliz tili: har to'g'ri javobga yulduz<input name="eng_stars" type="number" min="0" max="20" value="{{ st.eng_stars }}"></label>
+    <button class="btn" type="submit">Saqlash</button>
+  </form>
+</section>
+{% endblock %}

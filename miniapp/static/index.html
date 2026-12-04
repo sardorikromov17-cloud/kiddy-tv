@@ -166,7 +166,7 @@ function render(){
   if (!ME) return;
   if (!ME.active && name!=="addchild"){ VIEW=[["addchild",true]]; }
   const cur = VIEW[VIEW.length-1];
-  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, shopstory:vShopStory, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
+  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, shopstory:vShopStory, tasks:vTasks, eng:vEng, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
   fn(...(Array.isArray(cur)?cur.slice(1):[]));
 }
 
@@ -212,6 +212,10 @@ function vHome(){
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
       <button class="mini t-orange" style="flex-direction:row;justify-content:center;padding:14px 8px" onclick="scanStore()">${ico("M3 7V5a2 2 0 012-2h2M17 3h2a2 2 0 012 2v2M21 17v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10",INK.orange,24)}Do'kon QR</button>
       <button class="mini t-green" style="flex-direction:row;justify-content:center;padding:14px 8px" onclick="go('store')">${ico("M3 9l1-5h16l1 5M4 9v11h16V9M9 20v-6h6v6M3 9h18",INK.green,24)}Do'konimiz</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+      <button class="mini t-green" style="padding:14px 8px" onclick="go('tasks')">${ico("M9 11l3 3 8-8M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9",INK.green,28)}Topshiriqlar</button>
+      <button class="mini t-blue" style="padding:14px 8px" onclick="go('eng')">${ico("M4 5h7M8 3v2M5 9c1.5 3 4 5 6.5 6M11 5c-1 4-3.5 7-7 9M13 21l4-10 4 10M14.5 17h5",INK.blue,28)}Ingliz tili</button>
     </div>
     <button class="banner" style="background:linear-gradient(120deg,#E7F1FB,#FFF3E0)" onclick="go('chat')"><span style="width:60px;height:60px;border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:30px">✉️</span><span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:17px">Bizga yozing<span id="chatDot"></span></b><span class="muted" style="font-size:14px">Savol, taklif — Kiddy Toys javob beradi</span></span></button>
     <button class="banner" style="background:linear-gradient(120deg,#DDF3DA,#E1EAFF)" onclick="go('invite')"><span style="width:60px;height:60px;border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:32px">👫</span><span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:17px">Do'stingni chaqir — yulduz ol!</b><span class="muted" style="font-size:14px">Har bir do'st uchun sovg'a yulduzlar</span></span></button>
@@ -550,6 +554,92 @@ async function shareArt(){
     }
   };
   document.body.appendChild(m);
+}
+
+// ---------- oilaviy topshiriqlar ----------
+async function vTasks(){
+  $app.innerHTML = kidHead("Haftalik topshiriqlar") + `<div class="pad" id="tsk"><div class="empty">Yuklanmoqda...</div></div>`;
+  let r; try{ r = await api("/api/tasks"); }catch(e){ return toast(e.message); }
+  const box = document.getElementById("tsk"); if (!box) return;
+  const n = r.items.length, pct = n ? Math.round(r.done*100/n) : 0;
+  const CHECK = ico("M5 12l5 5 9-10","#fff",26,3), CLOCK = ico("M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2","#fff",24);
+  box.innerHTML = `<div style="display:flex;flex-direction:column;gap:12px">
+    <div style="background:var(--green-l);border-radius:24px;padding:16px;display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:18px">Bu hafta: ${r.done} / ${n}</b><span style="font-size:14px;font-weight:600;color:#2F5A2D">${r.done===n&&n?"Barakalla! Bonus olding 🏆":`Hammasini bajarsang +${r.bonus} bonus!`}</span></span>
+      <span style="width:58px;height:58px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;color:#2A7A28;flex:none">${pct}%</span></div>
+    ${n ? r.items.map(t=>{
+      const st = t.status;
+      const bg = st==="ok" ? "var(--soft)" : st==="pending" ? "var(--orange-l)" : "#fff";
+      const icon = st==="ok" ? `<span style="width:48px;height:48px;border-radius:14px;background:#3DAA3A;display:flex;align-items:center;justify-content:center;flex:none">${CHECK}</span>`
+        : st==="pending" ? `<span style="width:48px;height:48px;border-radius:14px;background:#F28C1E;display:flex;align-items:center;justify-content:center;flex:none">${CLOCK}</span>`
+        : `<span style="width:48px;height:48px;border-radius:14px;background:var(--blue-l);display:flex;align-items:center;justify-content:center;flex:none;font-size:20px;font-weight:900;color:#2446A0">+${t.stars}</span>`;
+      const sub = st==="ok" ? `<span style="font-size:13px;color:#2A7A28;font-weight:700">Bajarildi · +${t.stars} yulduz</span>`
+        : st==="pending" ? `<span style="font-size:13px;color:#A65400;font-weight:700">Ota-onang tasdiqlashini kutyapti</span>`
+        : `<button class="btn sm" style="width:auto;margin-top:6px" onclick="taskDone(${t.id})">Bajardim</button>`;
+      return `<div style="background:${bg};border:${st?"0":"2px solid #E3E8F2"};border-radius:20px;padding:14px;display:flex;gap:12px;align-items:center">${icon}<span style="flex:1;display:flex;flex-direction:column;align-items:flex-start"><b style="font-size:16px">${esc(t.title)}</b>${sub}</span></div>`;
+    }).join("") : `<div class="empty">Bu hafta topshiriq yo'q.</div>`}
+    <p class="muted" style="margin:0;font-size:13px;text-align:center">«Bajardim» bossang, ota-onangga xabar boradi. Ular botda tasdiqlasa, yulduz tushadi.</p>
+  </div>`;
+}
+async function taskDone(id){
+  try{ const r = await api("/api/tasks/done", {id}); haptic("heavy"); toast(r.sent ? "Ota-onangga yuborildi!" : "Yuborildi"); }catch(e){ return toast(e.message); }
+  vTasks();
+}
+
+// ---------- ingliz tili ----------
+let ENG = null;
+function say(w){ try{ const u = new SpeechSynthesisUtterance(w); u.lang = "en-US"; u.rate = .8; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
+async function vEng(){
+  $app.innerHTML = kidHead("Ingliz tili") + `<div class="pad" id="eng"><div class="empty">Yuklanmoqda...</div></div>`;
+  let r; try{ r = await api("/api/eng"); }catch(e){ return toast(e.message); }
+  ENG = {...r, i:0, phase:"learn", correct:0, practice:r.done};
+  drawEng();
+}
+function drawEng(){
+  const box = document.getElementById("eng"); if (!box || !ENG) return;
+  const w = ENG.words[ENG.i];
+  const bar = `<div style="display:flex;gap:6px" aria-label="${ENG.i+1}-so'z, jami ${ENG.words.length}">${ENG.words.map((_,k)=>`<span style="flex:1;height:8px;border-radius:4px;background:${k<ENG.i?"#3DAA3A":k===ENG.i?"#2F55B4":"#E3E8F2"}"></span>`).join("")}</div>`;
+  const head = `<div style="display:flex;justify-content:space-between;align-items:center;font-weight:800"><span>${ENG.day}-dars${ENG.practice?" · takrorlash":""}</span><span class="muted" style="font-size:14px">${ENG.practice?"Yulduz ertaga":`To'g'ri javobga +${ENG.stars} ${STAR(16)}`}</span></div>`;
+  if (ENG.phase === "learn"){
+    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">${head}${bar}
+      <div style="background:var(--orange-l);border-radius:28px;padding:22px;display:flex;flex-direction:column;align-items:center;gap:8px">
+        <div style="width:170px;height:170px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;font-size:96px;line-height:1">${w.pic}</div>
+        <div style="font-size:44px;font-weight:900">${esc(w.en)}</div>
+        <div style="font-size:18px;font-weight:700;color:#4A5580">[${esc(w.tr)}] · ${esc(w.uz)}</div>
+        <button class="btn" style="width:auto;padding:0 24px" onclick="say('${w.en.replace(/'/g,"")}')">${ico("M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14","#fff",22)} Eshitish</button>
+      </div>
+      <button class="btn green" onclick="engQuiz()">Tushundim — tekshiramiz</button></div>`;
+    say(w.en);
+  } else if (ENG.phase === "quiz"){
+    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">${head}${bar}
+      <p style="margin:6px 0 0;font-size:20px;font-weight:900;text-align:center">Qaysi biri «${esc(w.en)}»?</p>
+      <button class="btn ghost" style="width:auto;align-self:center" onclick="say('${w.en.replace(/'/g,"")}')">${ico("M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 010 7","#1F2A6B",20)} Yana eshitish</button>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">${ENG.opts.map((o,k)=>`<button aria-label="Variant ${k+1}" onclick="engPick(${k})" style="height:104px;border:2px solid #E3E8F2;border-radius:22px;background:#fff;font-size:56px;line-height:1">${o}</button>`).join("")}</div></div>`;
+  } else {
+    box.innerHTML = `<div style="display:flex;flex-direction:column;gap:16px;align-items:center;text-align:center;padding-top:20px">
+      <div style="font-size:80px;line-height:1">🎉</div>
+      <h2 style="margin:0">${ENG.correct} / ${ENG.words.length} to'g'ri!</h2>
+      <p style="margin:0;font-weight:700">${ENG.gained ? `+${ENG.gained} yulduz oldingiz!` : ENG.practice ? "Bugungi yulduz olingan. Ertaga yangi so'zlar!" : "Ertaga yangi 5 ta so'z!"}</p>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center">${ENG.words.map(x=>`<span style="background:var(--soft);border-radius:99px;padding:6px 12px;font-weight:700">${x.pic} ${esc(x.en)} — ${esc(x.uz)}</span>`).join("")}</div>
+      <button class="btn" onclick="ENG.i=0;ENG.correct=0;ENG.phase='learn';ENG.practice=true;drawEng()">Yana takrorlash</button>
+      <button class="btn ghost" onclick="back()">Bosh sahifa</button></div>`;
+  }
+}
+function engQuiz(){
+  const w = ENG.words[ENG.i];
+  const others = ENG.pool.filter(p=>p!==w.pic).sort(()=>Math.random()-.5).slice(0,2);
+  ENG.opts = [w.pic, ...others].sort(()=>Math.random()-.5);
+  ENG.phase = "quiz"; drawEng();
+}
+async function engPick(k){
+  const w = ENG.words[ENG.i];
+  if (ENG.opts[k] === w.pic){ ENG.correct++; haptic("heavy"); toast(ENG.practice ? "To'g'ri!" : `To'g'ri! +${ENG.stars} yulduz`); }
+  else { haptic(); toast(`Bu «${w.en}» emas. To'g'risi: ${w.pic}`); }
+  ENG.i++;
+  if (ENG.i < ENG.words.length){ ENG.phase = "learn"; return drawEng(); }
+  ENG.phase = "end"; ENG.gained = 0;
+  if (!ENG.practice){ try{ const r = await api("/api/eng/done", {correct: ENG.correct}); ENG.gained = r.stars_added; if (ME.active) ME.active.stars = r.stars; }catch(e){} }
+  drawEng();
 }
 
 // ---------- do'st taklifi ----------

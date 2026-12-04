@@ -489,6 +489,57 @@ def register(app, db, bot, page, guard, flash, go):
         flash(request, "«Haftaning rasmi» belgilandi. Ilova bosh ekranida chiqadi. Instagram uchun rasmni yuklab oling.")
         return go("/contest")
 
+    # ---------- oilaviy topshiriqlar va ingliz tili ----------
+    @app.get("/tasks", response_class=HTMLResponse)
+    async def tasks_page(request: Request):
+        if r := await guard(request, "tasks"):
+            return r
+        wk = db.week_key()
+        eng = await db.one("SELECT COUNT(*) n, COUNT(DISTINCT child_id) k FROM eng_done WHERE date>=?",
+                           (now() - __import__("datetime").timedelta(days=7)).date().isoformat())
+        return await page(request, "tasks.html", "tasks", rows=await db.task_stats(), st=await db.settings(), week=wk,
+                          eng=eng)
+
+    @app.post("/tasks/add")
+    async def tasks_add(request: Request, token: str = Form(""), title: str = Form(...), stars: str = Form("10"),
+                        age_min: str = Form("2"), age_max: str = Form("14")):
+        if r := await guard(request, "tasks", token):
+            return r
+        t = title.strip()[:80]
+        if len(t) < 3:
+            flash(request, "Topshiriq matnini yozing.", "err")
+            return go("/tasks")
+        num = lambda v, d, lo, hi: max(lo, min(int(v), hi)) if v.strip().isdigit() else d
+        a, b = num(age_min, 2, 0, 14), num(age_max, 14, 0, 14)
+        top = await db.one("SELECT MAX(sort) s FROM tasks")
+        await db.run("INSERT INTO tasks (title, stars, age_min, age_max, sort, created_at) VALUES (?,?,?,?,?,?)",
+                     t, num(stars, 10, 1, 100), min(a, b), max(a, b), (top["s"] or 0) + 1,
+                     now().strftime("%Y-%m-%d %H:%M:%S"))
+        flash(request, "Topshiriq qo'shildi. Bolalar ilovada shu haftadan ko'radi.")
+        return go("/tasks")
+
+    @app.post("/tasks/settings")
+    async def tasks_settings(request: Request):
+        form = await request.form()
+        if r := await guard(request, "tasks", form.get("token", "")):
+            return r
+        for key, hi in (("tasks_bonus", 200), ("eng_stars", 20)):
+            v = str(form.get(key, "")).strip()
+            if v.isdigit():
+                await db.set_setting(key, str(min(int(v), hi)))
+        flash(request, "Saqlandi.")
+        return go("/tasks")
+
+    @app.post("/tasks/{tid}/{action}")
+    async def tasks_action(request: Request, tid: int, action: str, token: str = Form("")):
+        if r := await guard(request, "tasks", token):
+            return r
+        if action == "toggle":
+            await db.run("UPDATE tasks SET active=1-active WHERE id=?", tid)
+        elif action == "delete":
+            await db.run("DELETE FROM tasks WHERE id=?", tid)
+        return go("/tasks")
+
     # ---------- bannerlar ----------
     @app.get("/banners", response_class=HTMLResponse)
     async def banners_page(request: Request):
