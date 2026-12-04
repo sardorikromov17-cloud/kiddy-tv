@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="head"><h1>Instagram va ijtimoiy tarmoqlar</h1></div>
+
+<div class="stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px">
+  <section class="card" style="background:#FDE7F1"><div style="font-size:30px;font-weight:800;color:#B0185C">{{ stats.get('instagram', 0) }}</div><div class="muted">Instagram obunasi uchun bonus olgan</div></section>
+  <section class="card" style="background:#E1F1FC"><div style="font-size:30px;font-weight:800;color:#1677B3">{{ stats.get('telegram', 0) }}</div><div class="muted">Telegram kanalga obuna (tekshirilgan)</div></section>
+  <section class="card" style="background:#FFF0DC"><div style="font-size:30px;font-weight:800;color:#A65400">{{ stats.get('share', 0) }}</div><div class="muted">rasm storyga ulashildi</div></section>
+</div>
+
+<section class="card">
+  <h2>Sahifalar va bonuslar</h2>
+  <p class="muted" style="margin:6px 0 16px">Ilovada «Obuna bo'l — yulduz ol» bloki chiqadi. Instagram obunasini tekshirib bo'lmaydi: bonus sahifa ochilib, qaytgandan keyin bir marta beriladi. Telegram kanal obunasi bot orqali haqiqatan tekshiriladi (bot kanalga <b>admin</b> qilib qo'shilishi kerak).</p>
+  <form method="post" action="/social/settings" class="form">
+    <input type="hidden" name="token" value="{{ csrf }}">
+    <label class="f">Instagram sahifa nomi<input name="insta_user" value="{{ st.insta_user }}" placeholder="kiddytoys_uz"></label>
+    <label class="f">Obuna uchun yulduz<input name="insta_bonus" type="number" min="0" max="200" value="{{ st.insta_bonus }}"></label>
+    <label class="f">Telegram kanal (ixtiyoriy)<input name="tg_channel" value="{{ st.tg_channel }}" placeholder="@kiddytoys"></label>
+    <label class="f">Kanal obunasi uchun yulduz<input name="tg_bonus" type="number" min="0" max="200" value="{{ st.tg_bonus }}"></label>
+    <label class="f">Rasmni storyga ulashgani uchun (kuniga 1 marta)<input name="share_bonus" type="number" min="0" max="50" value="{{ st.share_bonus }}"></label>
+    <label class="f" style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="show_insta" value="1" {{ 'checked' if st.show_insta == '1' }} style="width:auto"> Bosh ekranda «Instagram'imizdan» qatori</label>
+    <button class="btn" type="submit">Saqlash</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Saralangan post qo'shish</h2>
+  <p class="muted" style="margin:6px 0 16px">Instagram'da postni oching → «…» → «Havolani nusxalash» va shu yerga qo'ying. Muqova rasmi ixtiyoriy, lekin bo'lsa ilovada chiroyliroq ko'rinadi (postning skrinshotini yuklang, Ctrl+V ham ishlaydi).</p>
+  <form method="post" action="/social/add" enctype="multipart/form-data" class="form">
+    <input type="hidden" name="token" value="{{ csrf }}">
+    <label class="f" style="grid-column:span 2">Post yoki Reels havolasi<input name="url" id="igurl" required placeholder="https://www.instagram.com/reel/..."></label>
+    <label class="f" style="grid-column:span 2">Qisqa nom (ixtiyoriy)<input name="title" maxlength="80" placeholder="Yangi konstruktorlar"></label>
+    <label class="f">Muqova rasmi<input name="image" id="igfile" type="file" accept="image/*"><span id="igprev"></span></label>
+    <label class="f">yoki rasm havolasi<input name="image_url" type="url" placeholder="https://..."></label>
+    <button class="btn green" type="submit">Qo'shish</button>
+  </form>
+</section>
+
+<section class="card tbl" style="padding:8px 12px">
+  <table>
+    <thead><tr><th>Muqova</th><th>Post</th><th>Holat</th><th></th></tr></thead>
+    <tbody>
+    {% for p in rows %}
+    <tr>
+      <td>{% if p.image %}<img src="{{ p.image if p.image.startswith('http') else '/tg-file/' ~ p.image }}" alt="" style="width:56px;height:70px;object-fit:cover;border-radius:10px">{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td><b>{{ p.title or ('Reels' if p.kind == 'reel' else 'Post') }}</b><br><a href="{{ p.url }}" target="_blank" rel="noopener" class="muted">{{ p.url }}</a></td>
+      <td>{{ 'Ko\'rinadi' if p.active else 'Yashirilgan' }}</td>
+      <td class="row">
+        {% for act, label, cls in [('top','Yuqoriga','ghost'), ('toggle', 'Yashirish' if p.active else 'Ko\'rsatish', 'ghost'), ('delete','O\'chirish','red')] %}
+        <form method="post" action="/social/{{ p.id }}/{{ act }}"><input type="hidden" name="token" value="{{ csrf }}"><button class="btn {{ cls }} sm" type="submit" {% if act == 'delete' %}data-confirm="Rostdan o'chirasizmi?"{% endif %}>{{ label }}</button></form>
+        {% endfor %}
+      </td>
+    </tr>
+    {% else %}<tr><td colspan="4" class="muted">Hali post qo'shilmagan.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+<script>attachPaste(document.getElementById("igurl"), document.getElementById("igfile"), document.getElementById("igprev"));</script>
+{% endblock %}

@@ -53,8 +53,13 @@ async def send_store_ad(message: Message, db: DB, force=False):
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
     caption = await store_ad_caption(db)
     mp = await db.setting("store_map")
-    kb_ = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📍 Xaritada ochish", url=mp)]]) \
-        if mp.startswith("https://") else None
+    ig = await db.setting("insta_user")
+    row = []
+    if mp.startswith("https://"):
+        row.append(InlineKeyboardButton(text="📍 Xaritada ochish", url=mp))
+    if ig:
+        row.append(InlineKeyboardButton(text="📸 Instagram", url=f"https://instagram.com/{ig}"))
+    kb_ = InlineKeyboardMarkup(inline_keyboard=[row]) if row else None
     photo = await db.setting("store_photo")
     try:
         if photo:

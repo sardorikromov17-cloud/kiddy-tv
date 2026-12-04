@@ -151,6 +151,32 @@ CREATE TABLE IF NOT EXISTS banners (
     sort INTEGER DEFAULT 0,
     created_at TEXT
 );
+CREATE TABLE IF NOT EXISTS insta_posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    url TEXT NOT NULL,
+    code TEXT NOT NULL,
+    kind TEXT DEFAULT 'p',           -- p (post) yoki reel
+    title TEXT,
+    image TEXT,
+    active INTEGER DEFAULT 1,
+    sort INTEGER DEFAULT 0,
+    created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS social_claims (
+    parent_id INTEGER NOT NULL,
+    net TEXT NOT NULL,               -- instagram / telegram / share:<kun>
+    child_id INTEGER,
+    stars INTEGER DEFAULT 0,
+    created_at TEXT,
+    PRIMARY KEY (parent_id, net)
+);
+CREATE TABLE IF NOT EXISTS stories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL,
+    parent_id INTEGER,
+    data BLOB NOT NULL,
+    created_at TEXT
+);
 CREATE TABLE IF NOT EXISTS quiz (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     content_id INTEGER,
@@ -259,6 +285,12 @@ DEFAULT_SETTINGS = {
     "seed_last": "",              # oxirgi avtomatik yangilanish natijasi
     "seed_week": "",
     "bc_status": "",              # oxirgi ommaviy xabar holati
+    "insta_user": "kiddytoys_uz",   # Instagram sahifamiz (@siz)
+    "insta_bonus": "20",            # obuna bo'lganga bir marta
+    "tg_channel": "",               # Telegram kanal (@nom) — bot kanalga admin bo'lsa obuna tekshiriladi
+    "tg_bonus": "15",
+    "share_bonus": "3",             # rasmni storyga ulashganga (kuniga 1 marta)
+    "show_insta": "1",              # ilova bosh ekranida Instagram postlari
     "chat_auto": "Xabaringiz qabul qilindi! Kiddy Toys xodimlari tez orada javob beradi.",
 }
 
@@ -954,6 +986,38 @@ class DB:
     async def banners(self, only_active=True):
         return await self.all("SELECT * FROM banners" + (" WHERE active=1" if only_active else "")
                               + " ORDER BY sort, id DESC")
+
+    # --- ijtimoiy tarmoqlar ---
+    async def insta_posts(self, only_active=True):
+        return await self.all("SELECT * FROM insta_posts" + (" WHERE active=1" if only_active else "")
+                              + " ORDER BY sort, id DESC")
+
+    async def social_claimed(self, parent_id):
+        return {r["net"]: r for r in await self.all("SELECT * FROM social_claims WHERE parent_id=?", parent_id)}
+
+    async def social_claim(self, parent_id, child_id, net, stars):
+        """Bonus bir marta (net bo'yicha). -> berilgan yulduz (0 = avval olingan)."""
+        if await self.one("SELECT 1 FROM social_claims WHERE parent_id=? AND net=?", parent_id, net):
+            return 0
+        await self.run("INSERT INTO social_claims (parent_id, net, child_id, stars, created_at) VALUES (?,?,?,?,?)",
+                       parent_id, net, child_id, stars, iso(now()))
+        if child_id and stars:
+            await self.add_stars(child_id, stars)
+        return stars
+
+    async def social_stats(self):
+        r = {}
+        for row in await self.all("SELECT CASE WHEN net LIKE 'share:%' THEN 'share' ELSE net END n, COUNT(*) c "
+                                  "FROM social_claims GROUP BY n"):
+            r[row["n"]] = row["c"]
+        return r
+
+    async def save_story(self, parent_id, data: bytes):
+        key = secrets.token_urlsafe(12)
+        sid = await self.run("INSERT INTO stories (key, parent_id, data, created_at) VALUES (?,?,?,?)",
+                             key, parent_id, data, iso(now()))
+        await self.run("DELETE FROM stories WHERE id <= ?", (sid or 0) - 300)  # eng ko'pi 300 ta saqlanadi
+        return sid, key
 
     # --- savollar ---
     async def quiz_for(self, item):

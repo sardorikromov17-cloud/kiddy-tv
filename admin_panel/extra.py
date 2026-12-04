@@ -108,6 +108,93 @@ def register(app, db, bot, page, guard, flash, go):
                 pass
         return go("/gifts")
 
+    # ---------- ijtimoiy tarmoqlar: Instagram postlari va obuna bonusi ----------
+    IG_RE = re.compile(r"instagram\.com/(?:[A-Za-z0-9_.]+/)?(p|reel|reels|tv)/([A-Za-z0-9_-]+)")
+
+    @app.get("/social", response_class=HTMLResponse)
+    async def social_page(request: Request):
+        if r := await guard(request, "social"):
+            return r
+        return await page(request, "social.html", "social", rows=await db.insta_posts(only_active=False),
+                          st=await db.settings(), stats=await db.social_stats())
+
+    @app.post("/social/settings")
+    async def social_settings(request: Request):
+        form = await request.form()
+        if r := await guard(request, "social", form.get("token", "")):
+            return r
+        user = str(form.get("insta_user", "")).strip()
+        user = re.sub(r"^(https?://)?(www\.)?instagram\.com/", "", user).strip("/@ ").split("?")[0]
+        if user and not re.fullmatch(r"[A-Za-z0-9_.]{1,30}", user):
+            flash(request, "Instagram nomi noto'g'ri (masalan: kiddytoys_uz).", "err")
+            return go("/social")
+        ch = str(form.get("tg_channel", "")).strip()
+        ch = re.sub(r"^(https?://)?t\.me/", "", ch).strip("/ ")
+        if ch and not ch.startswith("@") and not ch.lstrip("-").isdigit():
+            ch = "@" + ch
+        if ch and not re.fullmatch(r"@[A-Za-z0-9_]{4,32}|-?\d{5,20}", ch):
+            flash(request, "Telegram kanal nomi noto'g'ri (masalan: @kiddytoys).", "err")
+            return go("/social")
+        await db.set_setting("insta_user", user)
+        await db.set_setting("tg_channel", ch)
+        await db.set_setting("show_insta", "1" if form.get("show_insta") else "0")
+        for key, hi in (("insta_bonus", 200), ("tg_bonus", 200), ("share_bonus", 50)):
+            v = str(form.get(key, "")).strip()
+            if v.isdigit():
+                await db.set_setting(key, str(min(int(v), hi)))
+        note = ""
+        if ch and bot:
+            try:
+                me = await bot.me()
+                m = await bot.get_chat_member(ch, me.id)
+                if m.status not in ("administrator", "creator"):
+                    note = " Diqqat: botni kanalga admin qiling, aks holda obuna tekshirilmaydi."
+            except Exception:
+                note = " Diqqat: kanal topilmadi yoki bot kanalda yo'q. Botni kanalga admin qilib qo'shing."
+        flash(request, "Saqlandi." + note, "err" if note else "ok")
+        return go("/social")
+
+    @app.post("/social/add")
+    async def social_add(request: Request, token: str = Form(""), url: str = Form(...), title: str = Form(""),
+                         image_url: str = Form(""), image: UploadFile | None = File(None)):
+        if r := await guard(request, "social", token):
+            return r
+        m = IG_RE.search(url.strip())
+        if not m:
+            flash(request, "Instagram post yoki reels havolasini kiriting (instagram.com/p/... yoki /reel/...).", "err")
+            return go("/social")
+        kind = "p" if m.group(1) == "p" else "reel"
+        code = m.group(2)
+        if await db.one("SELECT 1 FROM insta_posts WHERE code=?", code):
+            flash(request, "Bu post allaqachon qo'shilgan.", "err")
+            return go("/social")
+        try:
+            img = await save_image(image, image_url)
+        except ValueError as e:
+            flash(request, str(e), "err")
+            return go("/social")
+        top = await db.one("SELECT MIN(sort) s FROM insta_posts")
+        await db.run("INSERT INTO insta_posts (url, code, kind, title, image, sort, created_at) VALUES (?,?,?,?,?,?,?)",
+                     f"https://www.instagram.com/{'p' if kind == 'p' else 'reel'}/{code}/", code, kind,
+                     title.strip()[:80] or None, img, ((top["s"] or 0) - 1) if top else 0,
+                     now().strftime("%Y-%m-%d %H:%M:%S"))
+        flash(request, "Post qo'shildi. Ilovada «Instagram'imizdan» qatorida birinchi bo'lib chiqadi.")
+        return go("/social")
+
+    @app.post("/social/{pid}/{action}")
+    async def social_action(request: Request, pid: int, action: str, token: str = Form("")):
+        if r := await guard(request, "social", token):
+            return r
+        if action == "toggle":
+            await db.run("UPDATE insta_posts SET active=1-active WHERE id=?", pid)
+        elif action == "delete":
+            await db.run("DELETE FROM insta_posts WHERE id=?", pid)
+            flash(request, "Post o'chirildi.")
+        elif action == "top":
+            top = await db.one("SELECT MIN(sort) s FROM insta_posts")
+            await db.run("UPDATE insta_posts SET sort=? WHERE id=?", (top["s"] or 0) - 1, pid)
+        return go("/social")
+
     # ---------- bannerlar ----------
     @app.get("/banners", response_class=HTMLResponse)
     async def banners_page(request: Request):

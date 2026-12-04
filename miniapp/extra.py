@@ -49,6 +49,128 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
     def img_url(kind, row):
         return f"/api/img/{kind}/{row['id']}" if row["image"] else None
 
+    # ---------- ijtimoiy tarmoqlar ----------
+    opened: dict[tuple[int, str], float] = {}
+    WAIT = 12  # Instagram ochilgandan keyin bonus so'rash uchun kamida shuncha soniya
+
+    def post_out(r):
+        return {"id": r["id"], "url": r["url"], "code": r["code"], "kind": r["kind"], "title": r["title"] or "",
+                "img": img_url("insta", r)}
+
+    async def social_home(p):
+        st = await db.settings()
+        claimed = await db.social_claimed(p["tg_id"])
+        posts = [post_out(r) for r in (await db.insta_posts())[:10]] if st["show_insta"] == "1" else []
+        follow = None
+        if st["insta_user"] and "instagram" not in claimed and int(st["insta_bonus"] or 0) > 0:
+            follow = {"net": "instagram", "bonus": int(st["insta_bonus"])}
+        elif st["tg_channel"] and "telegram" not in claimed and int(st["tg_bonus"] or 0) > 0:
+            follow = {"net": "telegram", "bonus": int(st["tg_bonus"])}
+        return {"insta": posts, "insta_user": st["insta_user"], "follow": follow}
+
+    @app.get("/api/social")
+    async def social(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p:
+            return err("auth", 401)
+        st = await db.settings()
+        claimed = await db.social_claimed(p["tg_id"])
+        today = now().date().isoformat()
+        return {"ok": True, "posts": [post_out(r) for r in await db.insta_posts()],
+                "insta_user": st["insta_user"], "insta_bonus": int(st["insta_bonus"] or 0),
+                "tg_channel": st["tg_channel"], "tg_bonus": int(st["tg_bonus"] or 0),
+                "share_bonus": int(st["share_bonus"] or 0),
+                "claimed": {"instagram": "instagram" in claimed, "telegram": "telegram" in claimed,
+                            "share": f"share:{today}" in claimed},
+                "child": c["name"] if c else ""}
+
+    @app.post("/api/social/open")
+    async def social_open(request: Request):
+        p, _, _ = await child_ctx(request)
+        if not p:
+            return err("auth", 401)
+        d = await body(request)
+        net = str(d.get("net", ""))
+        if net in ("instagram", "telegram"):
+            opened[(p["tg_id"], net)] = _time.time()
+        return {"ok": True}
+
+    @app.post("/api/social/claim")
+    async def social_claim(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p:
+            return err("auth", 401)
+        if not c:
+            return err("Avval bolani qo'shing.")
+        d = await body(request)
+        net = str(d.get("net", ""))
+        st = await db.settings()
+        if net == "instagram":
+            if not st["insta_user"]:
+                return err("Hozircha yoqilmagan.")
+            t = opened.get((p["tg_id"], net))
+            if not t:
+                return err("Avval «Obuna bo'lish» tugmasini bosib, Instagram sahifamizni oching.")
+            if _time.time() - t < WAIT:
+                return err("Instagram'da «Follow / Obuna bo'lish» tugmasini bosing, keyin qayting.")
+            stars = int(st["insta_bonus"] or 0)
+        elif net == "telegram":
+            ch = st["tg_channel"].strip()
+            if not ch or not bot:
+                return err("Hozircha yoqilmagan.")
+            try:
+                m = await bot.get_chat_member(ch if ch.startswith("@") or ch.lstrip("-").isdigit() else "@" + ch,
+                                              p["tg_id"])
+                ok = m.status in ("member", "administrator", "creator", "restricted")
+            except Exception as e:
+                logging.warning("Kanal obunasi tekshirilmadi: %s", e)
+                return err("Obunani tekshirib bo'lmadi. Birozdan keyin urinib ko'ring.")
+            if not ok:
+                return err("Siz hali kanalga obuna bo'lmagansiz. Avval obuna bo'ling.")
+            stars = int(st["tg_bonus"] or 0)
+        else:
+            return err("Noma'lum")
+        got = await db.social_claim(p["tg_id"], c["id"], net, stars)
+        child = await db.child(c["id"])
+        return {"ok": True, "stars_added": got, "again": got == 0, "stars": child["stars"], "name": c["name"]}
+
+    @app.post("/api/story")
+    async def story_upload(request: Request):
+        """Bolaning rasmi (bezatilgan) — Telegram/Instagram storyga ulashish uchun ochiq havola."""
+        p, _, _ = await child_ctx(request)
+        if not p:
+            return err("auth", 401)
+        d = await body(request)
+        raw = str(d.get("img", ""))
+        if not raw.startswith("data:image/jpeg;base64,"):
+            return err("Rasm topilmadi")
+        import base64
+        try:
+            data = base64.b64decode(raw.split(",", 1)[1])
+        except Exception:
+            return err("Rasm buzilgan")
+        if len(data) > 3 * 1024 * 1024:
+            return err("Rasm juda katta")
+        sid, key = await db.save_story(p["tg_id"], data)
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+        return {"ok": True, "url": f"https://{host}/api/story/{sid}/{key}.jpg"}
+
+    @app.get("/api/story/{sid}/{key}.jpg")
+    async def story_file(sid: int, key: str):
+        r = await db.one("SELECT data, key FROM stories WHERE id=?", sid)
+        if not r or r["key"] != key:
+            return Response(status_code=404)
+        return Response(r["data"], media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
+    @app.post("/api/share/done")
+    async def share_done(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        got = await db.social_claim(p["tg_id"], c["id"], f"share:{now().date().isoformat()}",
+                                    int(await db.setting("share_bonus") or 0))
+        return {"ok": True, "stars_added": got, "stars": (await db.child(c["id"]))["stars"]}
+
     # ---------- bosh ekran qatorlari ----------
     @app.get("/api/home")
     async def home(request: Request):
@@ -58,7 +180,8 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
         banners = [{"id": b["id"], "title": b["title"], "text": b["text"] or "", "link": b["link"] or "",
                     "img": img_url("banner", b)} for b in await db.banners()]
         if not c:
-            return {"ok": True, "banners": banners, "recent": [], "cont": [], "streak": 0, "bonus": 0}
+            return {"ok": True, "banners": banners, "recent": [], "cont": [], "streak": 0, "bonus": 0,
+                    **await social_home(p)}
         streak, bonus = await db.touch_day(c["id"])
         recent = []
         if await db.setting("show_recent") == "1":
@@ -69,7 +192,7 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
         cont = [item_out(r) for r in await db.continue_series(c["id"], age, p["tg_id"])] \
             if await db.setting("show_continue") == "1" else []
         child = await db.child(c["id"])
-        return {"ok": True, "banners": banners, "recent": recent, "cont": cont, "streak": streak, "bonus": bonus,
+        return {"ok": True, "banners": banners, **await social_home(p), "recent": recent, "cont": cont, "streak": streak, "bonus": bonus,
                 "chat_unread": await db.chat_unread_parent(p["tg_id"]),
                 "stars": child["stars"], "level": level_of(child["total_stars"])}
 
@@ -151,7 +274,7 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
 
     @app.get("/api/img/{kind}/{rid}")
     async def img(kind: str, rid: int):
-        table = {"gift": "gifts", "banner": "banners"}.get(kind)
+        table = {"gift": "gifts", "banner": "banners", "insta": "insta_posts"}.get(kind)
         if not table:
             return Response(status_code=404)
         r = await db.one(f"SELECT image FROM {table} WHERE id=?", rid)

@@ -77,6 +77,15 @@ input:focus{outline:none;border-color:var(--blue)}
 .toast{position:fixed;left:50%;top:18px;transform:translateX(-50%) translateY(-120px);background:var(--navy);color:#fff;padding:12px 18px;border-radius:16px;font-weight:700;z-index:50;transition:transform .3s;max-width:90vw;text-align:center}
 .toast.on{transform:translateX(-50%) translateY(0)}
 .modal{position:fixed;inset:0;background:rgba(31,42,107,.45);display:flex;align-items:flex-end;justify-content:center;z-index:40}
+.igcard{flex:0 0 140px;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;text-align:left}
+.igcard .ph{width:140px;height:176px;border-radius:20px;overflow:hidden;position:relative;background:linear-gradient(120deg,#FEDA75,#FA7E1E 30%,#D62976 60%,#962FBF 85%,#4F5BD5);display:flex;align-items:center;justify-content:center}
+.igcard .ph img{width:100%;height:100%;object-fit:cover}
+.igcard .ph .rl{position:absolute;right:8px;top:8px;background:rgba(0,0,0,.45);color:#fff;border-radius:99px;padding:2px 8px;font-size:12px;font-weight:700}
+.igcard b{font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.iggrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.iggrid .igcard .ph{width:100%;height:auto;aspect-ratio:4/5}
+.igview{position:fixed;inset:0;background:#fff;z-index:45;display:flex;flex-direction:column}
+.igview iframe{flex:1;width:100%;border:0}
 .sheet{background:#fff;border-radius:28px 28px 0 0;padding:24px 20px 30px;width:100%;max-width:520px;display:flex;flex-direction:column;gap:14px;text-align:center}
 .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .key{height:64px;border-radius:20px;background:var(--soft);font-family:Fredoka,sans-serif;font-size:28px;font-weight:600}
@@ -157,7 +166,7 @@ function render(){
   if (!ME) return;
   if (!ME.active && name!=="addchild"){ VIEW=[["addchild",true]]; }
   const cur = VIEW[VIEW.length-1];
-  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
+  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
   fn(...(Array.isArray(cur)?cur.slice(1):[]));
 }
 
@@ -186,6 +195,7 @@ function vHome(){
   <div class="pad" style="display:flex;flex-direction:column;gap:22px">
     <button class="searchbox" onclick="go('search')">${ico("M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3","#4A5580",22)}Multfilm, ertak qidirish...</button>
     <div id="homeTop" style="display:flex;flex-direction:column;gap:22px"></div>
+    <div id="homeSocial" style="display:flex;flex-direction:column;gap:22px"></div>
     <div class="grid2">${tiles}</div>
     <div id="homeRows" style="display:flex;flex-direction:column;gap:22px"></div>
     <button class="tile t-green" style="height:auto;flex-direction:row;align-items:center;gap:14px" onclick="go('list','islamic')">${ico(KIND.islamic.i, INK.green, 34)}<span style="display:flex;flex-direction:column;gap:2px"><span>Tarbiyaviy multfilmlar</span><small style="font-family:Nunito;font-size:13px;font-weight:600">Odob va axloq haqida qissalar</small></span></button>
@@ -219,6 +229,7 @@ async function loadHome(){
   if (lv && h.level) lv.innerHTML = `${ico("M12 15a6 6 0 100-12 6 6 0 000 12z","#F28C1E",16)} ${h.level.n}-daraja · ${esc(h.level.name)}${h.streak>1?` · 🔥 ${h.streak} kun ketma-ket`:""}`;
   const top = document.getElementById("homeTop");
   if (top) top.innerHTML = h.banners.map(b=>`<button class="banner" onclick="openBanner(${b.id})">${b.img?`<img src="${b.img}" alt="">`:`<span style="width:72px;height:72px;border-radius:16px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none">${STAR(40)}</span>`}<span style="display:flex;flex-direction:column;gap:4px"><b style="font-size:17px">${esc(b.title)}</b><span class="muted" style="font-size:14px">${esc(b.text)}</span></span></button>`).join("");
+  renderHomeSocial(h);
   const dot = document.getElementById("chatDot"); if (dot) dot.innerHTML = h.chat_unread ? `<span class="dot">${h.chat_unread}</span>` : "";
   const rows = document.getElementById("homeRows"); let html = "";
   if (h.cont.length) html += `<div><div class="sec-h"><h2>Davom ettirish</h2></div><div class="hrow">${h.cont.map(it=>cardItem(it, KIND[it.kind]||KIND.video)).join("")}</div></div>`;
@@ -342,6 +353,130 @@ async function sendCheckin(txt){
     if (r.stars_added){ ME.active.stars = r.stars; haptic("heavy"); showMsg(`${r.text}\nJami: ${r.stars} yulduz`, "⭐ Barakalla!"); }
     else showMsg(r.text, "Kiddy Toys");
   }catch(e){ toast(e.message); }
+}
+
+// ---------- Instagram va ijtimoiy tarmoqlar ----------
+const IG_GRAD = "linear-gradient(120deg,#FEDA75,#FA7E1E 30%,#D62976 60%,#962FBF 85%,#4F5BD5)";
+function IG_ICO(n, c){ return `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="${c||'currentColor'}" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="${c||'currentColor'}"/></svg>`; }
+let SOC = null, FOLLOW_AT = {};
+function igCard(p){ return `<button class="igcard" onclick="openPost(${p.id})"><span class="ph">${p.img?`<img src="${p.img}" alt="" loading="lazy">`:IG_ICO(46,"#fff")}${p.kind==="reel"?`<span class="rl">▶ Reels</span>`:""}</span>${p.title?`<b>${esc(p.title)}</b>`:""}</button>`; }
+function followBanner(f, user){
+  if (!f) return "";
+  const ig = f.net === "instagram";
+  return `<button class="banner" style="background:${ig?IG_GRAD:'linear-gradient(120deg,#2AABEE,#229ED9)'};color:#fff" onclick="go('social')"><span style="width:60px;height:60px;border-radius:18px;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;flex:none">${ig?IG_ICO(34,"#fff"):"✈️"}</span><span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:17px">${ig?"Instagram'ga obuna bo'l":"Telegram kanalga obuna bo'l"}</b><span style="font-size:14px;font-weight:700;opacity:.95">${STAR(16)} +${f.bonus} yulduz sovg'a${ig&&user?` · @${esc(user)}`:""}</span></span></button>`;
+}
+function renderHomeSocial(h){
+  const box = document.getElementById("homeSocial"); if (!box) return;
+  let html = followBanner(h.follow, h.insta_user);
+  if (h.insta && h.insta.length) html += `<div><div class="sec-h"><h2>${IG_ICO(20)} Instagram'imizdan</h2><button class="btn ghost sm" style="padding:6px 12px;min-height:0;width:auto" onclick="go('social')">Hammasi</button></div><div class="hrow">${h.insta.map(igCard).join("")}</div></div>`;
+  box.innerHTML = html;
+}
+async function vSocial(){
+  $app.innerHTML = kidHead("Biz ijtimoiy tarmoqlarda") + `<div class="pad" id="soc"><div class="empty">Yuklanmoqda...</div></div>`;
+  try{ SOC = await api("/api/social"); }catch(e){ return toast(e.message); }
+  drawSocial();
+}
+function drawSocial(){
+  const box = document.getElementById("soc"); if (!box || !SOC) return;
+  const r = SOC; let html = `<div style="display:flex;flex-direction:column;gap:16px">`;
+  if (r.insta_user) html += followCard("instagram", `@${esc(r.insta_user)}`, "Instagram sahifamiz: yangi o'yinchoqlar, aksiyalar va bolalarning rasmlari", r.insta_bonus, r.claimed.instagram, IG_GRAD, IG_ICO(34,"#fff"));
+  if (r.tg_channel) html += followCard("telegram", esc(r.tg_channel), "Telegram kanalimiz: yangiliklar va chegirmalar birinchi bo'lib", r.tg_bonus, r.claimed.telegram, "linear-gradient(120deg,#2AABEE,#229ED9)", "✈️");
+  if (r.share_bonus) html += `<div style="background:var(--orange-l);border-radius:22px;padding:14px 16px;font-weight:700">✏️ Rasm chizib, storyga ulash — har kuni <b>+${r.share_bonus} yulduz</b>${r.claimed.share?" (bugun olindi)":""}. Instagram'da <b>@${esc(r.insta_user||"kiddytoys_uz")}</b> ni belgilashni unutmang!<div style="margin-top:10px"><button class="btn sm" style="width:auto" onclick="go('draw')">Rasm chizish</button></div></div>`;
+  if (r.posts.length) html += `<div><div class="sec-h"><h2>Saralangan postlar</h2></div><div class="iggrid">${r.posts.map(igCard).join("")}</div></div>`;
+  else html += `<div class="empty">Postlar tez orada qo'shiladi.</div>`;
+  box.innerHTML = html + `</div>`;
+}
+function followCard(net, name, text, bonus, done, bg, icon){
+  const opened = FOLLOW_AT[net];
+  return `<div style="background:${bg};border-radius:26px;padding:18px;color:#fff;display:flex;flex-direction:column;gap:12px">
+    <div style="display:flex;gap:12px;align-items:center"><span style="width:58px;height:58px;border-radius:18px;background:rgba(255,255,255,.22);display:flex;align-items:center;justify-content:center;flex:none;font-size:30px">${icon}</span><span style="display:flex;flex-direction:column;gap:2px"><b style="font-size:19px">${name}</b><span style="font-size:14px;font-weight:600;opacity:.95">${text}</span></span></div>
+    ${done ? `<div style="background:rgba(255,255,255,.25);border-radius:16px;padding:10px;text-align:center;font-weight:800">✅ Obuna bo'lgansiz — rahmat! <button class="btn sm" style="width:auto;margin-left:6px;background:#fff;color:#1F2A6B" onclick="openFollow('${net}')">Ochish</button></div>`
+      : `<button class="btn" style="background:#fff;color:#1F2A6B" onclick="openFollow('${net}')">${opened?"Yana ochish":"Obuna bo'lish"} · ${STAR(18)} +${bonus}</button>
+         ${opened ? `<button class="btn green" onclick="claimFollow('${net}')">Obuna bo'ldim — yulduzni olish</button>` : ""}`}
+  </div>`;
+}
+async function openFollow(net){
+  if (!SOC) return;
+  haptic();
+  try{ await api("/api/social/open", {net}); }catch(e){}
+  FOLLOW_AT[net] = Date.now();
+  if (net === "instagram") openLinkSafe("https://instagram.com/" + encodeURIComponent(SOC.insta_user));
+  else { const u = "https://t.me/" + SOC.tg_channel.replace(/^@/, ""); if (tg && tg.openTelegramLink) tg.openTelegramLink(u); else window.open(u, "_blank"); }
+  setTimeout(drawSocial, 400);
+}
+async function claimFollow(net){
+  let r; try{ r = await api("/api/social/claim", {net}); }catch(e){ return toast(e.message); }
+  SOC.claimed[net] = true; drawSocial();
+  if (r.stars != null && ME.active) ME.active.stars = r.stars;
+  haptic("heavy");
+  showMsg(r.again ? "Bu bonus avval olingan. Rahmat!" : `${r.name}ga +${r.stars_added} yulduz!\nObuna bo'lganingiz uchun rahmat!`, "🎉 Barakalla!");
+}
+function openPost(id){
+  const all = [...((HOME&&HOME.insta)||[]), ...((SOC&&SOC.posts)||[])];
+  const p = all.find(x=>x.id===id); if (!p) return;
+  haptic();
+  const v = document.createElement("div"); v.className = "igview";
+  const emb = `https://www.instagram.com/${p.kind==="reel"?"reel":"p"}/${encodeURIComponent(p.code)}/embed/captioned/`;
+  v.innerHTML = `<div class="head" style="padding:12px 14px"><button class="round" aria-label="Yopish">${BACK}</button><h1 style="font-size:19px">${IG_ICO(20)} Instagram</h1></div>
+    <iframe src="${emb}" title="Instagram post" allow="autoplay; encrypted-media" loading="lazy"></iframe>
+    <div style="padding:12px 16px 18px"><button class="btn" style="background:${IG_GRAD};color:#fff">Instagram'da ochish (layk bosing!)</button></div>`;
+  v.querySelector(".round").onclick = ()=>v.remove();
+  v.querySelector(".btn").onclick = ()=>openLinkSafe(p.url);
+  document.body.appendChild(v);
+}
+async function artCanvas(){
+  const dc = document.getElementById("drawCv"); if (dc) return dc;
+  const pic = document.getElementById("pic"); if (!pic) return null;
+  const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(new XMLSerializer().serializeToString(pic));
+  await new Promise(r=>{ img.onload=r; img.onerror=r; });
+  const cv = document.createElement("canvas"); cv.width = 800; cv.height = 850; const cx = cv.getContext("2d");
+  cx.fillStyle = "#fff"; cx.fillRect(0,0,800,850); cx.drawImage(img,0,0,800,850); return cv;
+}
+function roundRect(cx, x, y, w, h, r){ cx.beginPath(); cx.moveTo(x+r,y); cx.arcTo(x+w,y,x+w,y+h,r); cx.arcTo(x+w,y+h,x,y+h,r); cx.arcTo(x,y+h,x,y,r); cx.arcTo(x,y,x+w,y,r); cx.closePath(); }
+async function storyImage(){
+  const src = await artCanvas(); if (!src) return null;
+  const W = 1080, H = 1920, cv = document.createElement("canvas"); cv.width = W; cv.height = H; const cx = cv.getContext("2d");
+  const g = cx.createLinearGradient(0,0,W,H); g.addColorStop(0,"#FFE9CC"); g.addColorStop(.5,"#FFF4E6"); g.addColorStop(1,"#E1EAFF"); cx.fillStyle = g; cx.fillRect(0,0,W,H);
+  [["#E0312B",120,170,70],["#F28C1E",960,260,50],["#3DAA3A",110,1700,60],["#2F55B4",980,1650,80]].forEach(([c,x,y,r])=>{ cx.fillStyle=c; cx.globalAlpha=.85; cx.beginPath(); cx.arc(x,y,r,0,7); cx.fill(); });
+  cx.globalAlpha = 1; cx.textAlign = "center"; cx.fillStyle = "#1F2A6B";
+  const name = (ME.active && ME.active.name) || "";
+  cx.font = "800 84px Nunito, sans-serif"; cx.fillText(name ? `${name} chizdi!` : "Mening rasmim!", W/2, 300);
+  cx.font = "700 44px Nunito, sans-serif"; cx.fillStyle = "#4A5580"; cx.fillText(`«${(ME.contest_title||"").slice(0,34)}»`, W/2, 380);
+  const S = 900, x0 = (W-S)/2, y0 = 470, sh = S * src.height / src.width;
+  cx.save(); cx.shadowColor = "rgba(31,42,107,.22)"; cx.shadowBlur = 40; cx.fillStyle = "#fff"; roundRect(cx, x0-24, y0-24, S+48, sh+48, 48); cx.fill(); cx.restore();
+  cx.save(); roundRect(cx, x0, y0, S, sh, 30); cx.clip(); cx.drawImage(src, x0, y0, S, sh); cx.restore();
+  const yb = y0 + sh + 150;
+  cx.fillStyle = "#1F2A6B"; cx.font = "800 64px Nunito, sans-serif"; cx.fillText("Kiddy TV", W/2, yb);
+  cx.font = "700 42px Nunito, sans-serif"; cx.fillStyle = "#D62976"; cx.fillText("@" + ((SOC&&SOC.insta_user) || (HOME&&HOME.insta_user) || "kiddytoys_uz"), W/2, yb + 70);
+  cx.fillStyle = "#4A5580"; cx.font = "600 36px Nunito, sans-serif"; cx.fillText("Telegram: @kiddytvbot", W/2, yb + 128);
+  return cv.toDataURL("image/jpeg", 0.88);
+}
+async function shareArt(){
+  toast("Tayyorlanmoqda...");
+  let data; try{ data = await storyImage(); }catch(e){ return toast("Rasm tayyorlanmadi"); }
+  if (!data) return;
+  let r; try{ r = await api("/api/story", {img: data}); }catch(e){ return toast(e.message); }
+  const user = (SOC&&SOC.insta_user) || (HOME&&HOME.insta_user) || "kiddytoys_uz";
+  const m = document.createElement("div"); m.className = "modal";
+  const canStory = !!(tg && tg.shareToStory && tg.isVersionAtLeast && tg.isVersionAtLeast("7.8"));
+  const canDl = !!(tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast("8.0"));
+  m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h2>Rasmingni ulash!</h2>
+    <img src="${data}" alt="Story rasmi" style="width:150px;border-radius:16px;align-self:center;box-shadow:0 4px 16px rgba(31,42,107,.18)">
+    <p class="muted" style="margin:0;font-size:15px">Instagram storyga qo'yganda <b>@${esc(user)}</b> ni belgilang — eng chiroylilarini sahifamizga chiqaramiz!</p>
+    ${canStory?`<button class="btn" data-a="story">✈️ Telegram storyga</button>`:""}
+    <button class="btn" data-a="save" style="background:${IG_GRAD};color:#fff">${IG_ICO(20,"#fff")} Instagram uchun saqlash</button>
+    <button class="btn ghost" data-a="close">Yopish</button></div>`;
+  const done = async ()=>{ try{ const d = await api("/api/share/done", {}); if (d.stars_added){ if (ME.active) ME.active.stars = d.stars; toast(`+${d.stars_added} yulduz! Ulashganing uchun rahmat`); } }catch(e){} };
+  m.onclick = async e=>{
+    const a = e.target.closest("[data-a]"); if (e.target === m) return m.remove(); if (!a) return;
+    if (a.dataset.a === "close") return m.remove();
+    if (a.dataset.a === "story"){ try{ tg.shareToStory(r.url, {text: `Kiddy TV'da chizdim! @kiddytvbot`}); await done(); }catch(err){ toast("Story ochilmadi"); } }
+    if (a.dataset.a === "save"){
+      if (canDl){ try{ tg.downloadFile({url: r.url, file_name: "kiddy-tv-rasm.jpg"}, ok=>{ if (ok) toast("Saqlandi! Endi Instagram'da storyga qo'ying"); }); await done(); }catch(err){ openLinkSafe(r.url); } }
+      else { openLinkSafe(r.url); await done(); toast("Rasmni bosib turib saqlang"); }
+    }
+  };
+  document.body.appendChild(m);
 }
 
 // ---------- do'st taklifi ----------
@@ -835,6 +970,7 @@ function vColoring(idx){
     <div class="pal" style="flex-wrap:wrap;justify-content:center" role="radiogroup" aria-label="Rang">${PAL.map(c=>`<button role="radio" aria-label="Rang" style="background:${c};width:42px;height:42px" class="${c===paint?'on':''}" data-c="${c}"></button>`).join("")}
       <button role="radio" aria-label="O'chirg'ich" data-c="#FFFFFF" data-eraser="1" style="width:42px;height:42px;background:#fff;display:inline-flex;align-items:center;justify-content:center">${ico(ERASER_I,"#1F2A6B",22)}</button></div>
     <div class="grid2"><button class="btn green" onclick="gameDone('coloring')">Tayyor</button><button class="btn" onclick="sendContest()">Tanlovga yuborish</button></div>
+    <button class="btn ghost" onclick="shareArt()">${IG_ICO(22)} Storyga ulashish</button>
     <p class="muted" style="margin:0;text-align:center;font-size:14px">Tanlov: "${esc(ME.contest_title)}"</p>
   </div>`;
   $app.querySelectorAll("#pic [data-p]").forEach(el=>el.addEventListener("click",()=>{ el.setAttribute("fill", paint); haptic(); }));
@@ -859,6 +995,7 @@ function vDraw(){
       <button class="tool" onclick="drawClear()" aria-label="Tozalash">${ico("M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14","#1F2A6B",22)}</button></div>
     <div class="pal" style="flex-wrap:wrap;justify-content:center" role="radiogroup" aria-label="Rang">${DRAW_PAL.map(c=>`<button role="radio" aria-label="Rang" style="background:${c};width:40px;height:40px" class="${c===DR.color?'on':''}" data-c="${c}"></button>`).join("")}</div>
     <div class="grid2"><button class="btn green" onclick="gameDone('coloring')">Tayyor</button><button class="btn" onclick="sendDrawing()">Tanlovga yuborish</button></div>
+    <button class="btn ghost" onclick="shareArt()">${IG_ICO(22)} Storyga ulashish</button>
   </div>`;
   const cv = document.getElementById("drawCv"), cx = cv.getContext("2d");
   cx.fillStyle = "#fff"; cx.fillRect(0,0,cv.width,cv.height); cx.lineCap = "round"; cx.lineJoin = "round";
