@@ -167,6 +167,22 @@
 </section>
 
 <section class="card">
+  <h2>🎨 Storyga ulashilgan rasmlar</h2>
+  <p class="muted" style="margin:6px 0 12px">Bolalar «Storyga ulashish» tugmasini bosganda tayyorlangan rasmlar (oxirgi 40 tasi). Eng chiroylilarini yuklab olib, Instagram sahifangizga joylashingiz mumkin.</p>
+  {% if shared %}
+  <div style="display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
+  {% for x in shared %}
+    <article style="display:flex;flex-direction:column;gap:6px">
+      <a href="/shared/{{ x.id }}.jpg" target="_blank"><img src="/shared/{{ x.id }}.jpg" alt="{{ x.child or 'Bola' }} rasmi" loading="lazy" style="width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:14px;background:#F3F5FA"></a>
+      <b style="font-size:14px">{{ x.child or '—' }}</b><span class="muted" style="font-size:12px">{{ (x.full_name or '')[:24] }} · {{ x.created_at[5:16]|replace('T',' ') }}</span>
+      <a class="btn ghost sm" href="/shared/{{ x.id }}.jpg" download="kiddy-tv-rasm-{{ x.id }}.jpg" style="text-align:center">Yuklab olish</a>
+    </article>
+  {% endfor %}
+  </div>
+  {% else %}<p class="muted">Hozircha ulashilgan rasm yo'q.</p>{% endif %}
+</section>
+
+<section class="card">
   <h2>🎂 Tug'ilgan kunlar (Instagram tabrigi)</h2>
   <p class="muted" style="margin:6px 0 12px">Tug'ilgan kundan bir kun oldin bot ota-onadan ruxsat so'raydi. Rozi bo'lib rasm yuborganlar shu yerda chiqadi: tayyor rasmni yuklab olib, Instagram'ga joylang va «Joylandi» ni bosing — ota-onaga xabar boradi.</p>
   {% if bdays %}

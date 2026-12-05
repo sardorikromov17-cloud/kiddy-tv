@@ -116,6 +116,15 @@ async def main():
           "joylandi, oilaga xabar")
     r = await c.get("/social/reyting.png")
     check(r.status_code == 200 and r.content[:4] == b"\x89PNG", "reyting muqovasi yasaldi")
+    # ulashilgan rasmlar
+    sid = await db.run("INSERT INTO stories (key, parent_id, data, created_at) VALUES ('k',111,?,?)",
+                       b"\xff\xd8\xff\xe0x", dbm.iso(dbm.now()))
+    r = await c.get("/social")
+    check("Storyga ulashilgan rasmlar" in H(r) and f"/shared/{sid}.jpg" in H(r) and "Ali rasmi" in H(r), "ulashilgan rasm ro'yxatda")
+    r = await c.get(f"/shared/{sid}.jpg")
+    check(r.status_code == 200 and r.content.startswith(b"\xff\xd8"), "rasm ochiladi")
+    check((await c2.get(f"/shared/{sid}.jpg")).status_code == 403, "kirmagan odamga ko'rinmaydi")
+
     # topshiriqlar sahifasi
     r = await c.get("/tasks")
     check(r.status_code == 200 and "Kitob o'qi" in H(r) and "Ingliz tili mini-darslari" in H(r), "topshiriqlar sahifasi")

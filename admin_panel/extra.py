@@ -169,12 +169,15 @@ def register(app, db, bot, page, guard, flash, go):
         bdays = await db.all("SELECT b.*, c.name, c.birth_date FROM bday_posts b JOIN children c ON c.id=b.child_id "
                              "WHERE b.status IN ('photo','done') ORDER BY b.created_at DESC LIMIT 20")
         top = [t for t in await db.week_top() if t["w"] > 0]
+        shared = await db.all("SELECT s.id, s.created_at, p.full_name, (SELECT name FROM children c WHERE "
+                              "c.parent_id=s.parent_id ORDER BY c.id LIMIT 1) child FROM stories s "
+                              "LEFT JOIN parents p ON p.tg_id=s.parent_id ORDER BY s.id DESC LIMIT 40")
         return await page(request, "social.html", "social", rows=await db.insta_posts(only_active=False),
                           accs=accs, acc_names={a["id"]: a["handle"] for a in accs}, nets=NETS,
                           acc_stats=await db.account_stats(), st=await db.settings(), stats=await db.social_stats(),
                           words=await db.secret_words(), gives=gives, weekly=await weekly_text(),
                           today=now().strftime("%Y-%m-%d"), links=await db.track_stats(), bot_user=await bot_username(),
-                          bdays=bdays, top=top, base=str(request.base_url).rstrip("/").replace("http://", "https://"))
+                          bdays=bdays, top=top, shared=shared, base=str(request.base_url).rstrip("/").replace("http://", "https://"))
 
     # --- kuzatiladigan havolalar ---
     @app.post("/social/link/add")
@@ -199,6 +202,17 @@ def register(app, db, bot, page, guard, flash, go):
             return r
         await db.run("DELETE FROM track_links WHERE id=? AND code!='bio'", lid)
         return go("/social")
+
+    # --- bolalar storyga ulashgan rasmlar ---
+    @app.get("/shared/{sid}.jpg")
+    async def shared_img(request: Request, sid: int):
+        if await guard(request, "social"):
+            return Response(status_code=403)
+        r = await db.one("SELECT data FROM stories WHERE id=?", sid)
+        if not r:
+            return Response(status_code=404)
+        return Response(r["data"], media_type="image/jpeg",
+                        headers={"Content-Disposition": f'inline; filename="kiddy-tv-rasm-{sid}.jpg"'})
 
     # --- tug'ilgan kun posti ---
     @app.get("/bday/{cid}/{year}.png")
