@@ -24,6 +24,8 @@ input:focus{outline:none;border-color:var(--blue)}
 .round{width:44px;height:44px;border-radius:50%;background:#fff;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 3px 0 #EBDCC6}
 .sp{flex:1}
 .pad{padding:18px}
+body{padding-top:var(--top,0px);padding-bottom:var(--bot,0px);background:linear-gradient(#FFF4E6 0 var(--top,0px),#fff var(--top,0px)) no-repeat}
+.igview{padding-top:var(--top,0px)}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .tile{border-radius:26px;padding:16px;height:118px;display:flex;flex-direction:column;justify-content:space-between;text-align:left;width:100%}
@@ -74,7 +76,7 @@ input:focus{outline:none;border-color:var(--blue)}
 .head h1{font-size:24px}
 .muted{color:var(--muted)}
 .empty{text-align:center;padding:40px 20px;color:var(--muted)}
-.toast{position:fixed;left:50%;top:18px;transform:translateX(-50%) translateY(-120px);background:var(--navy);color:#fff;padding:12px 18px;border-radius:16px;font-weight:700;z-index:50;transition:transform .3s;max-width:90vw;text-align:center}
+.toast{position:fixed;left:50%;top:calc(18px + var(--top,0px));transform:translateX(-50%) translateY(calc(-160px - var(--top,0px)));background:var(--navy);color:#fff;padding:12px 18px;border-radius:16px;font-weight:700;z-index:50;transition:transform .3s;max-width:90vw;text-align:center}
 .toast.on{transform:translateX(-50%) translateY(0)}
 .modal{position:fixed;inset:0;background:rgba(31,42,107,.45);display:flex;align-items:flex-end;justify-content:center;z-index:40}
 .igcard{flex:0 0 140px;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px;text-align:left}
@@ -357,6 +359,27 @@ async function sendCheckin(txt){
     if (r.stars_added){ ME.active.stars = r.stars; haptic("heavy"); showMsg(`${r.text}\nJami: ${r.stars} yulduz`, "⭐ Barakalla!"); }
     else showMsg(r.text, "Kiddy Toys");
   }catch(e){ toast(e.message); }
+}
+
+// ---------- Telegram'da to'liq ekran ----------
+function applyInsets(){
+  if (!tg) return;
+  const sa = tg.safeAreaInset || {}, ca = tg.contentSafeAreaInset || {};
+  const full = !!tg.isFullscreen;
+  // to'liq ekranda Telegram tugmalari (yopish, menyu) tepada turadi — kontentni ulardan pastga suramiz
+  const top = full ? (sa.top||0) + (ca.top||0) : 0;
+  const bot = (sa.bottom||0) + (full ? (ca.bottom||0) : 0);
+  document.documentElement.style.setProperty("--top", top + "px");
+  document.documentElement.style.setProperty("--bot", bot + "px");
+}
+function fullScreen(){
+  try{
+    const mobile = ["ios","android","android_x"].includes(tg.platform);
+    if (tg.isVersionAtLeast && tg.isVersionAtLeast("7.7") && tg.disableVerticalSwipes) tg.disableVerticalSwipes();
+    if (mobile && tg.isVersionAtLeast && tg.isVersionAtLeast("8.0") && tg.requestFullscreen && !tg.isFullscreen) tg.requestFullscreen();
+    ["safeAreaChanged","contentSafeAreaChanged","fullscreenChanged","viewportChanged"].forEach(ev=>{ try{ tg.onEvent(ev, applyInsets); }catch(e){} });
+    applyInsets(); setTimeout(applyInsets, 300); setTimeout(applyInsets, 1200);
+  }catch(e){}
 }
 
 // ---------- Instagram va ijtimoiy tarmoqlar ----------
@@ -1366,7 +1389,7 @@ function showMsg(text, title){
 }
 
 (async function init(){
-  if (tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor("#FFF4E6"); tg.setBackgroundColor("#FFFFFF"); }catch(e){} tg.BackButton.onClick(back); }
+  if (tg){ tg.ready(); tg.expand(); try{ tg.setHeaderColor("#FFF4E6"); tg.setBackgroundColor("#FFFFFF"); }catch(e){} tg.BackButton.onClick(back); fullScreen(); }
   if (!INIT){ $app.innerHTML = `<div class="empty"><img src="/logo.png" width="120" height="120" alt="Kiddy Toys" style="border-radius:50%"><h1 style="margin-top:12px">Kiddy TV</h1><p>Bu ilova Telegram ichida ochiladi.<br>Botdagi «Kiddy TV ni ochish» tugmasini bosing.</p></div>`; return; }
   try{ await refresh(); render(); }catch(e){ $app.innerHTML = `<div class="empty">Ulanib bo'lmadi: ${esc(e.message)}<br><br><button class="btn" onclick="location.reload()">Qayta urinish</button></div>`; }
 })();
