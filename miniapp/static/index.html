@@ -168,7 +168,7 @@ function render(){
   if (!ME) return;
   if (!ME.active && name!=="addchild"){ VIEW=[["addchild",true]]; }
   const cur = VIEW[VIEW.length-1];
-  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, shopstory:vShopStory, tasks:vTasks, eng:vEng, engtopic:vEngTopic, engday:vEngDay, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, bubbles:vBubbles, shadow:vShadow, puzzle:vPuzzle, maze:vMaze, pattern:vPattern, clock:vClock, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
+  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, shopstory:vShopStory, tasks:vTasks, eng:vEng, avatar:vAvatar, sleep:vSleep, engtopic:vEngTopic, engday:vEngDay, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, bubbles:vBubbles, shadow:vShadow, puzzle:vPuzzle, maze:vMaze, pattern:vPattern, clock:vClock, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
   fn(...(Array.isArray(cur)?cur.slice(1):[]));
 }
 
@@ -218,6 +218,8 @@ function vHome(){
     <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
       <button class="mini t-green" style="padding:14px 8px" onclick="go('tasks')">${ico("M9 11l3 3 8-8M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9",INK.green,28)}Topshiriqlar</button>
       <button class="mini t-blue" style="padding:14px 8px" onclick="go('eng')">${ico("M4 5h7M8 3v2M5 9c1.5 3 4 5 6.5 6M11 5c-1 4-3.5 7-7 9M13 21l4-10 4 10M14.5 17h5",INK.blue,28)}Ingliz tili</button>
+      <button class="mini t-orange" style="padding:10px 8px" onclick="go('avatar')"><span id="homeAv">${avatarHtml(null,null,44)}</span>Qahramonim</button>
+      <button class="mini" style="padding:14px 8px;background:linear-gradient(#1F2A6B,#2F3F8F);color:#fff" onclick="go('sleep')">${ico("M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z","#FFD23F",28)}Uyqu ertagi</button>
     </div>
     <button class="banner" style="background:linear-gradient(120deg,#E7F1FB,#FFF3E0)" onclick="go('chat')"><span style="width:60px;height:60px;border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:30px">✉️</span><span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:17px">Bizga yozing<span id="chatDot"></span></b><span class="muted" style="font-size:14px">Savol, taklif — Kiddy Toys javob beradi</span></span></button>
     <button class="banner" style="background:linear-gradient(120deg,#DDF3DA,#E1EAFF)" onclick="go('invite')"><span style="width:60px;height:60px;border-radius:18px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none;font-size:32px">👫</span><span style="display:flex;flex-direction:column;gap:3px"><b style="font-size:17px">Do'stingni chaqir — yulduz ol!</b><span class="muted" style="font-size:14px">Har bir do'st uchun sovg'a yulduzlar</span></span></button>
@@ -236,6 +238,7 @@ async function loadHome(){
   const top = document.getElementById("homeTop");
   if (top) top.innerHTML = h.banners.map(b=>`<button class="banner" onclick="openBanner(${b.id})">${b.img?`<img src="${b.img}" alt="">`:`<span style="width:72px;height:72px;border-radius:16px;background:#fff;display:flex;align-items:center;justify-content:center;flex:none">${STAR(40)}</span>`}<span style="display:flex;flex-direction:column;gap:4px"><b style="font-size:17px">${esc(b.title)}</b><span class="muted" style="font-size:14px">${esc(b.text)}</span></span></button>`).join("");
   renderHomeSocial(h);
+  const hav = document.getElementById("homeAv"); if (hav && h.avatar){ AVPICS = h.av_pics || AVPICS; hav.innerHTML = avatarHtml(h.avatar, AVPICS, 44); }
   const dot = document.getElementById("chatDot"); if (dot) dot.innerHTML = h.chat_unread ? `<span class="dot">${h.chat_unread}</span>` : "";
   const rows = document.getElementById("homeRows"); let html = "";
   if (h.cont.length) html += `<div><div class="sec-h"><h2>Davom ettirish</h2></div><div class="hrow">${h.cont.map(it=>cardItem(it, KIND[it.kind]||KIND.video)).join("")}</div></div>`;
@@ -730,6 +733,109 @@ function vPuzzle(st){
       window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
     };
   });
+}
+
+// ---------- o'z qahramoning ----------
+let AVPICS = {hero:{bear:"🐻"}, hat:{}, glasses:{}, bg:{}};
+const AVBG = {sky:"linear-gradient(#BFE3FF,#E8F5FF)", night:"linear-gradient(#0F1640,#2F3F8F)", beach:"linear-gradient(#9BE7FF 0 60%,#FFE08A 60%)",
+  newyear:"linear-gradient(#DDF3DA,#B5DFAF)", space:"radial-gradient(circle at 70% 30%,#4A5BBF,#0F1640 70%)"};
+const AVDECO = {sky:"☀️", night:"🌙", beach:"🌴", newyear:"🎄", space:"🪐"};
+function avatarHtml(av, pics, z){
+  av = av || {hero:"bear", hat:"none", glasses:"none", bg:"sky"}; pics = pics || AVPICS;
+  const h = (pics.hero||{})[av.hero] || "🐻", hat = (pics.hat||{})[av.hat] || "", gl = (pics.glasses||{})[av.glasses] || "";
+  return `<span style="position:relative;display:inline-flex;align-items:center;justify-content:center;width:${z}px;height:${z}px;border-radius:${z*.28}px;background:${AVBG[av.bg]||AVBG.sky};overflow:hidden;flex:none" aria-hidden="true">
+    ${z>=90?`<span style="position:absolute;top:${z*.06}px;left:${z*.08}px;font-size:${z*.16}px">${AVDECO[av.bg]||""}</span>`:""}
+    <span style="font-size:${z*.62}px;line-height:1;margin-top:${z*.14}px">${h}</span>
+    ${hat?`<span style="position:absolute;top:${-z*.02}px;left:50%;transform:translateX(-50%);font-size:${z*.34}px;line-height:1">${hat}</span>`:""}
+    ${gl?`<span style="position:absolute;top:${z*.38}px;left:50%;transform:translateX(-50%);font-size:${z*.26}px;line-height:1">${gl}</span>`:""}</span>`;
+}
+let AVST = null, AVTAB = "hero";
+async function vAvatar(){
+  $app.innerHTML = kidHead("Mening qahramonim") + `<div class="pad" id="avb"><div class="empty">Yuklanmoqda...</div></div>`;
+  try{ AVST = await api("/api/avatar"); }catch(e){ return toast(e.message); }
+  AVPICS = Object.fromEntries(Object.entries(AVST.catalog).map(([k,v])=>[k, Object.fromEntries(v.map(x=>[x.id,x.pic]))]));
+  drawAvatar();
+}
+function drawAvatar(){
+  const box = document.getElementById("avb"); if (!box || !AVST) return;
+  const tabs = [["hero","Qahramon"],["hat","Shapka"],["glasses","Ko'zoynak"],["bg","Fon"]];
+  const items = AVST.catalog[AVTAB];
+  const prev = it => AVTAB==="bg" ? `<span style="width:52px;height:52px;border-radius:14px;background:${AVBG[it.id]};display:flex;align-items:center;justify-content:center;font-size:24px">${AVDECO[it.id]}</span>`
+    : `<span style="font-size:38px;line-height:1">${it.pic || "🚫"}</span>`;
+  box.innerHTML = `<div style="display:flex;flex-direction:column;gap:14px">
+    <div style="display:flex;justify-content:center">${avatarHtml(AVST.avatar, AVPICS, 230)}</div>
+    <div style="text-align:center;font-weight:900;font-size:20px">${esc(AVST.name)}ning qahramoni <span class="muted" style="font-size:14px">· ${STAR(14)} ${AVST.total} jami</span></div>
+    <div style="display:flex;gap:6px">${tabs.map(([k,t])=>`<button class="btn sm ${AVTAB===k?"":"ghost"}" style="flex:1;padding:0 4px" onclick="AVTAB='${k}';drawAvatar()">${t}</button>`).join("")}</div>
+    <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">${items.map(it=>{ const on = AVST.avatar[AVTAB]===it.id;
+      return `<button aria-label="${it.id}${it.open?"":", "+it.need+" yulduz"}" onclick="pickAv('${it.id}')" style="height:84px;border-radius:18px;border:${on?"3px solid #3DAA3A":"2px solid #E3E8F2"};background:${on?"var(--green-l)":it.open?"#fff":"var(--soft)"};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-family:inherit"><span style="opacity:${it.open?1:.45}">${prev(it)}</span>${it.open?"":`<b style="font-size:12px;color:#A65400">${STAR(11)} ${it.need}</b>`}</button>`; }).join("")}</div>
+    <div style="background:var(--blue-l);border-radius:18px;padding:12px 16px;font-size:14px;font-weight:700;color:#2446A0">Narsalar yulduzni <b>sarflamaydi</b> — jami yig'ilgan yulduz yetsa, o'zi ochiladi. Sovg'a uchun yulduzlaring kamaymaydi.</div>
+  </div>`;
+}
+async function pickAv(id){
+  const it = AVST.catalog[AVTAB].find(x=>x.id===id); if (!it) return;
+  if (!it.open){ haptic("rigid"); return toast(`${it.need} yulduz yig'sang ochiladi! Hozir: ${AVST.total}`); }
+  try{ const r = await api("/api/avatar", {[AVTAB]: id}); AVST.avatar = r.avatar; haptic("medium"); drawAvatar(); }catch(e){ toast(e.message); }
+}
+
+// ---------- uyqu ertagi ----------
+let SLP = null;
+function sleepStop(){ if (!SLP) return; clearInterval(SLP.tick); try{ SLP.yt && SLP.yt.destroy(); }catch(e){} SLP = null; document.body.style.background = ""; }
+async function vSleep(){
+  sleepStop();
+  let r; try{ r = await api("/api/sleep"); }catch(e){ return showMsg(e.message, "🌙"); }
+  if (!r.items.length) return showMsg("Hozircha ertak yo'q.", "🌙");
+  SLP = {items:r.items, i:0, mins:20, left:20*60, playing:false, yt:null, ready:false};
+  document.body.style.background = "#0F1640";
+  $app.innerHTML = `<div style="min-height:100vh;background:linear-gradient(#0F1640,#1F2A6B);color:#fff;display:flex;flex-direction:column;position:relative;overflow:hidden">
+    ${[[40,70,4],[300,120,3],[90,200,3],[220,60,5],[330,260,2],[160,140,2]].map(([x,y,z])=>`<span style="position:absolute;left:${x}px;top:${y}px;width:${z}px;height:${z}px;border-radius:50%;background:#fff;opacity:.8"></span>`).join("")}
+    <div class="head" style="position:relative"><button class="round" style="background:rgba(255,255,255,.12)" onclick="sleepStop();back()" aria-label="Orqaga">${BACK.replace(/#1F2A6B/g,"#fff")}</button><h1 style="color:#fff">Uyqu ertagi</h1></div>
+    <div style="padding:0 22px 30px;display:flex;flex-direction:column;align-items:center;gap:16px;position:relative">
+      <div id="moon" style="width:170px;height:170px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#FFF6C9,#FFD23F 60%,#E6B520);box-shadow:0 0 60px rgba(255,210,63,.35);margin-top:6px;transition:opacity 1s"></div>
+      <p id="stt" style="margin:0;font-size:21px;font-weight:900;text-align:center;line-height:1.25"></p>
+      <p id="sts" style="margin:-8px 0 0;font-size:14px;font-weight:700;color:#C9D3F5"></p>
+      <div style="width:100%;height:6px;border-radius:3px;background:rgba(255,255,255,.18)"><div id="spb" style="width:0;height:100%;border-radius:3px;background:#FFD23F"></div></div>
+      <div style="display:flex;gap:18px;align-items:center">
+        <button onclick="sleepSeek(-15)" aria-label="Orqaga 15 soniya" style="width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-weight:900">-15</button>
+        <button id="spp" onclick="sleepToggle()" aria-label="Boshlash" style="width:80px;height:80px;border-radius:50%;background:#FFD23F;display:flex;align-items:center;justify-content:center"></button>
+        <button onclick="sleepNext()" aria-label="Keyingi ertak" style="width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-weight:900;font-size:22px">»</button>
+      </div>
+      <div style="width:100%;background:rgba(255,255,255,.1);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px">
+        <b style="font-size:15px">O'zi o'chadi: <span id="slft" style="color:#FFD23F"></span></b>
+        <div style="display:flex;gap:8px">${[10,20,30].map(m=>`<button data-m="${m}" onclick="sleepMins(${m})" style="flex:1;height:42px;border-radius:14px;font-weight:800">${m} daq</button>`).join("")}</div>
+      </div>
+      <div style="width:1px;height:1px;overflow:hidden;opacity:.01"><div id="sytp"></div></div>
+    </div></div>`;
+  sleepMins(20); sleepShow();
+  const ok = await loadYT();
+  if (!ok || !SLP) return showMsg("Ertakni ochib bo'lmadi. Internetni tekshiring.", "🌙");
+  SLP.yt = new YT.Player("sytp", {width:200, height:113, videoId:SLP.items[0].yt, playerVars:{playsinline:1, controls:0},
+    events:{onReady:()=>{ if (SLP) SLP.ready = true; }, onStateChange:e=>{ if (!SLP) return; if (e.data===0) sleepNext(); SLP.playing = e.data===1; sleepShow(); }}});
+  SLP.tick = setInterval(sleepTick, 1000);
+}
+function sleepShow(){
+  if (!SLP) return; const it = SLP.items[SLP.i];
+  const t = document.getElementById("stt"), s = document.getElementById("sts"), b = document.getElementById("spp");
+  if (!t) return sleepStop();
+  t.textContent = it.title.replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, "").trim(); s.textContent = it.series || "Ertak";
+  b.innerHTML = SLP.playing ? `<svg width="30" height="30" viewBox="0 0 24 24" fill="#1F2A6B" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>` : `<svg width="32" height="32" viewBox="0 0 24 24" fill="#1F2A6B" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`;
+  b.setAttribute("aria-label", SLP.playing ? "To'xtatish" : "Boshlash");
+  const m = Math.floor(SLP.left/60), sec = SLP.left%60; document.getElementById("slft").textContent = `${m}:${String(sec).padStart(2,"0")}`;
+  document.querySelectorAll("[data-m]").forEach(x=>{ const on = +x.dataset.m===SLP.mins; x.style.background = on?"#FFD23F":"rgba(255,255,255,.14)"; x.style.color = on?"#1F2A6B":"#fff"; });
+}
+function sleepToggle(){ if (!SLP || !SLP.yt || !SLP.ready) return toast("Biroz kuting..."); haptic(); if (SLP.playing) SLP.yt.pauseVideo(); else { SLP.yt.setVolume(100); SLP.yt.playVideo(); } }
+function sleepNext(){ if (!SLP || !SLP.yt) return; SLP.i = (SLP.i+1) % SLP.items.length; SLP.yt.loadVideoById(SLP.items[SLP.i].yt); sleepShow(); }
+function sleepSeek(d){ if (!SLP || !SLP.yt || !SLP.ready) return; try{ SLP.yt.seekTo(Math.max(0, SLP.yt.getCurrentTime()+d), true); }catch(e){} }
+function sleepMins(m){ if (!SLP) return; SLP.mins = m; SLP.left = m*60; sleepShow(); }
+function sleepTick(){
+  if (!SLP) return; if (!document.getElementById("stt")) return sleepStop();
+  if (SLP.playing){
+    SLP.left = Math.max(0, SLP.left-1);
+    try{ const d = SLP.yt.getDuration(), c = SLP.yt.getCurrentTime(); if (d) document.getElementById("spb").style.width = (c*100/d)+"%"; }catch(e){}
+    if (SLP.left <= 60){ try{ SLP.yt.setVolume(Math.round(SLP.left/60*100)); }catch(e){} document.getElementById("moon").style.opacity = .3 + .7*SLP.left/60; }
+    if (SLP.left === 0){ try{ SLP.yt.pauseVideo(); }catch(e){}
+      document.getElementById("stt").textContent = "Yaxshi tush ko'ring! 🌙"; document.getElementById("sts").textContent = "Ertak tugadi"; }
+  }
+  sleepShow();
 }
 
 // ---------- oilaviy topshiriqlar ----------
@@ -1500,7 +1606,8 @@ async function vParent(){
       <div class="row"><div style="flex:1"><div style="font-weight:700">Kunlik vaqt</div><div class="muted" style="font-size:13px">Har bir bola uchun</div></div>
         <button class="key" style="width:46px;height:46px;font-size:24px;background:var(--soft)" onclick="psave({limit:${d.limit-15}})" aria-label="Kamaytirish">−</button><b style="min-width:62px;text-align:center">${d.limit} daq</b><button class="key" style="width:46px;height:46px;font-size:24px;background:var(--soft)" onclick="psave({limit:${d.limit+15}})" aria-label="Ko'paytirish">+</button></div>
       <div class="row"><div style="flex:1"><div style="font-weight:700">Uxlash vaqti</div><div class="muted" style="font-size:13px">Bu vaqtda Kiddy TV yopiq</div></div>${sw(d.sleep.on,`psave({sleep_on:${!d.sleep.on}})`)}</div>
-      ${d.sleep.on?`<div class="row" style="gap:8px"><input type="time" value="${d.sleep.from}" onchange="psave({sleep_from:this.value})" aria-label="Boshlanishi"><span>—</span><input type="time" value="${d.sleep.to}" onchange="psave({sleep_to:this.value})" aria-label="Tugashi"></div>`:""}
+      ${d.sleep.on?`<div class="row" style="gap:8px"><input type="time" value="${d.sleep.from}" onchange="psave({sleep_from:this.value})" aria-label="Boshlanishi"><span>—</span><input type="time" value="${d.sleep.to}" onchange="psave({sleep_to:this.value})" aria-label="Tugashi"></div>
+      <div class="row"><div style="flex:1"><div style="font-weight:700">Uxlash vaqtida uyqu ertagi</div><div class="muted" style="font-size:13px">Qorong'i ekran, faqat ertak ovozi, o'zi o'chadi</div></div>${sw(d.sleep.stories,`psave({sleep_stories:${!d.sleep.stories}})`)}</div>`:""}
       <div class="row"><div style="flex:1"><div style="font-weight:700">Haftalik hisobot</div><div class="muted" style="font-size:13px">Har yakshanba botga</div></div>${sw(d.report,`psave({report:${!d.report}})`)}</div>
     </div>
     <h2 style="margin-top:4px">Bolalar</h2>

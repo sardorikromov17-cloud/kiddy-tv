@@ -470,7 +470,8 @@ def create_miniapp(db: DB, bot: Bot | None, token: str) -> FastAPI:
             kids.append({**child_out(c), "today": await db.minutes_today(c["id"]), "week": w})
         blocked = [{"id": b["id"], "title": b["title"]} for b in await db.blocked_list(p["tg_id"])]
         return {"ok": True, "limit": p["daily_limit"], "report": bool(p["report_on"]),
-                "sleep": {"on": bool(p["sleep_on"]), "from": p["sleep_from"], "to": p["sleep_to"]},
+                "sleep": {"on": bool(p["sleep_on"]), "from": p["sleep_from"], "to": p["sleep_to"],
+                          "stories": bool(p["sleep_stories"] if "sleep_stories" in p.keys() else 1)},
                 "kids": kids, "blocked": blocked}
 
     @app.post("/api/parent")
@@ -488,6 +489,8 @@ def create_miniapp(db: DB, bot: Bot | None, token: str) -> FastAPI:
             f["report_on"] = 1 if d["report"] else 0
         if "sleep_on" in d:
             f["sleep_on"] = 1 if d["sleep_on"] else 0
+        if "sleep_stories" in d:
+            f["sleep_stories"] = 1 if d["sleep_stories"] else 0
         for k in ("sleep_from", "sleep_to"):
             if k in d:
                 v = str(d[k])

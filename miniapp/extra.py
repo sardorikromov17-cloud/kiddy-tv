@@ -1,4 +1,5 @@
 """Mini App: davom ettirish, sevimlilar, qidiruv, seriya, daraja/nishonlar, sovg'alar, banner, savollar."""
+import json
 import logging
 import time as _time
 from datetime import timedelta as _td
@@ -6,7 +7,7 @@ from datetime import timedelta as _td
 from fastapi import Request
 from fastapi.responses import RedirectResponse, Response
 
-from db import age_of, now, parse_tiers
+from db import age_of, is_sleep_time, now, parse_tiers
 
 LEVELS = [(0, "Kichik tomoshabin"), (50, "Qiziquvchan"), (150, "Bilimdon"), (300, "Zukko"),
           (600, "Kiddy yulduzi"), (1200, "Kiddy qahramoni")]
@@ -306,6 +307,87 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
         day, stars = await db.eng_finish(c["id"], correct)
         return {"ok": True, "day": day, "stars_added": stars, "stars": (await db.child(c["id"]))["stars"]}
 
+    # ---------- o'z qahramoning ----------
+    AVATAR = {
+        "hero": [("bear", "🐻", 0), ("rabbit", "🐰", 0), ("cat", "🐱", 0), ("panda", "🐼", 50), ("lion", "🦁", 100),
+                 ("dino", "🦖", 150), ("robot", "🤖", 200), ("unicorn", "🦄", 300)],
+        "hat": [("none", "", 0), ("cap", "🧢", 20), ("bow", "🎀", 40), ("tophat", "🎩", 60), ("grad", "🎓", 90),
+                ("crown", "👑", 150)],
+        "glasses": [("none", "", 0), ("specs", "👓", 15), ("cool", "🕶️", 40), ("goggles", "🥽", 100)],
+        "bg": [("sky", "", 0), ("night", "", 50), ("beach", "", 80), ("newyear", "", 120), ("space", "", 200)],
+    }
+    AV_DEFAULT = {"hero": "bear", "hat": "none", "glasses": "none", "bg": "sky"}
+
+    def av_of(c):
+        try:
+            a = json.loads(c["avatar"] or "{}")
+        except Exception:
+            a = {}
+        return {k: a.get(k, v) for k, v in AV_DEFAULT.items()}
+
+    @app.get("/api/avatar")
+    async def avatar_get(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        c = await db.child(c["id"])
+        total = c["total_stars"] or 0
+        return {"ok": True, "avatar": av_of(c), "total": total, "name": c["name"],
+                "catalog": {k: [{"id": i, "pic": e, "need": n, "open": total >= n} for i, e, n in v]
+                            for k, v in AVATAR.items()}}
+
+    @app.post("/api/avatar")
+    async def avatar_set(request: Request):
+        p, c, _ = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        c = await db.child(c["id"])
+        d = await body(request)
+        cur = av_of(c)
+        total = c["total_stars"] or 0
+        for k in AV_DEFAULT:
+            if k in d:
+                item = next((x for x in AVATAR[k] if x[0] == d[k]), None)
+                if not item:
+                    return err("Noma'lum narsa")
+                if total < item[2]:
+                    return err(f"Bu {item[2]} yulduzda ochiladi. Hozir sizda {total}.")
+                cur[k] = d[k]
+        await db.run("UPDATE children SET avatar=? WHERE id=?", json.dumps(cur), c["id"])
+        return {"ok": True, "avatar": cur}
+
+    # ---------- uyqu ertagi ----------
+    SLEEP_SERIES = ["Lulla — uxlash oldidan", "Bir bor ekan", "Mitti mo'jiza", "Shirintoy ertaklari"]
+
+    @app.get("/api/sleep")
+    async def sleep_list(request: Request):
+        p, c, age = await child_ctx(request)
+        if not p or not c:
+            return err("auth", 401)
+        if p["sleep_on"] and is_sleep_time(now().time(), p["sleep_from"], p["sleep_to"]) \
+                and not (p["sleep_stories"] if "sleep_stories" in p.keys() else 1):
+            return err(f"Hozir uxlash vaqti ({p['sleep_from']}–{p['sleep_to']}). Yaxshi tush ko'ring!", 403)
+        a = await db.age_filter(age)
+        rows = await db.all(
+            "SELECT * FROM content WHERE active=1 AND kind='audio' AND source_type='youtube' "
+            "AND id NOT IN (SELECT content_id FROM blocked WHERE parent_id=?)"
+            + ("" if a is None else " AND ? BETWEEN age_min AND age_max"), *([p["tg_id"]] + ([] if a is None else [a])))
+        import random as _r
+        groups = {sname: [] for sname in SLEEP_SERIES}
+        rest = []
+        for r in rows:
+            (groups[r["series"]] if r["series"] in groups else rest).append(r)
+        out = []
+        for sname in SLEEP_SERIES:
+            g = groups[sname]
+            _r.shuffle(g)
+            out += g
+        _r.shuffle(rest)
+        out += rest
+        items = [{"id": r["id"], "title": r["title"], "yt": youtube_id(r["source"]), "series": r["series"]}
+                 for r in out[:40] if youtube_id(r["source"])]
+        return {"ok": True, "items": items, "name": c["name"]}
+
     @app.get("/api/storycode")
     async def storycode(request: Request):
         p, c, _ = await child_ctx(request)
@@ -398,7 +480,8 @@ def register(app, db, bot, auth, err, body, item_out, youtube_id):
         child = await db.child(c["id"])
         return {"ok": True, "banners": banners, **await social_home(p), "recent": recent, "cont": cont, "streak": streak, "bonus": bonus,
                 "chat_unread": await db.chat_unread_parent(p["tg_id"]),
-                "stars": child["stars"], "level": level_of(child["total_stars"])}
+                "stars": child["stars"], "level": level_of(child["total_stars"]), "avatar": av_of(child),
+                "av_pics": {k: {i: e for i, e, _ in v} for k, v in AVATAR.items()}}
 
     @app.get("/api/favorites")
     async def favorites(request: Request):

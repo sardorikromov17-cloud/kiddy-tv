@@ -471,7 +471,9 @@ class DB:
                     "ALTER TABLE insta_posts ADD COLUMN account_id INTEGER",
                     "ALTER TABLE contest ADD COLUMN week_art TEXT",
                     "ALTER TABLE parents ADD COLUMN source TEXT",
-                    "ALTER TABLE parents ADD COLUMN ref_at TEXT"]:
+                    "ALTER TABLE parents ADD COLUMN ref_at TEXT",
+                    "ALTER TABLE parents ADD COLUMN sleep_stories INTEGER DEFAULT 1",
+                    "ALTER TABLE children ADD COLUMN avatar TEXT"]:
             try:
                 await self.conn.execute(sql)
             except Exception:
