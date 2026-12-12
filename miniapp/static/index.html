@@ -168,7 +168,7 @@ function render(){
   if (!ME) return;
   if (!ME.active && name!=="addchild"){ VIEW=[["addchild",true]]; }
   const cur = VIEW[VIEW.length-1];
-  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, shopstory:vShopStory, tasks:vTasks, eng:vEng, engtopic:vEngTopic, engday:vEngDay, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
+  const fn = {home:vHome, list:vList, series:vSeries, letters:vLetters, shapes:vShapes, bigsmall:vBigSmall, oddone:vOddOne, simon:vSimon, math:vMath, pairs8:()=>vPairs(8), player:vPlayer, chat:vChat, invite:vInvite, social:vSocial, shopstory:vShopStory, tasks:vTasks, eng:vEng, engtopic:vEngTopic, engday:vEngDay, draw:vDraw, store:vStore, favs:vFavs, search:vSearch, profile:vProfile, quiz:vQuiz, addchild:vAddChild, kids:vKids, rewards:vRewards, colors:vColors, pairs:vPairs, count:vCount, coloring:vColoring, bubbles:vBubbles, shadow:vShadow, puzzle:vPuzzle, maze:vMaze, pattern:vPattern, clock:vClock, parent:vParent}[Array.isArray(cur)?cur[0]:cur];
   fn(...(Array.isArray(cur)?cur.slice(1):[]));
 }
 
@@ -579,6 +579,159 @@ async function shareArt(){
   document.body.appendChild(m);
 }
 
+// ---------- yangi o'yinlar ----------
+const ANIM = ["🦒","🐘","🐴","🐰","🐻","🦁","🐢","🦋","🐧","🐱","🐶","🐮","🦆","🐟","🐌","🦊","🐿️","🦀","🐓","🦉"];
+function vShadow(){ quiz("shadow","Kimning soyasi?",()=>{
+  const opts = shuffle(ANIM.slice()).slice(0,3), ans = opts[rnd(3)];
+  return {prompt:`<div style="background:var(--blue-l);border-radius:28px;height:220px;display:flex;align-items:center;justify-content:center"><span style="font-size:150px;line-height:1;filter:brightness(0);opacity:.85">${ans}</span></div><h1 style="font-size:28px">Bu kimning soyasi?</h1>`,
+    cols:3, h:104, options: opts.map(o=>({html:`<span style="font-size:58px;line-height:1">${o}</span>`, ok:o===ans, cls:"t-orange"}))};
+}, 6); }
+
+function vPattern(){ quiz("pattern","Keyingisi qaysi?",()=>{
+  const kinds = [["AB",6],["ABB",6],["AAB",6],["ABC",6]];
+  const [kind, len] = kinds[rnd(kinds.length)];
+  const useEmoji = Math.random()<.5;
+  const pool = useEmoji ? shuffle(["🍎","🍌","🍇","⭐","🌸","🚗","⚽","🐟"]) : shuffle([0,1,2,3,4,5,6,7]);
+  const sym = {A:pool[0], B:pool[1], C:pool[2]};
+  const seq = Array.from({length:len+1}, (_,i)=>sym[kind[i % kind.length]]);
+  const ans = seq[len];
+  const draw = (x, z) => useEmoji ? `<span style="font-size:${z}px;line-height:1">${x}</span>` : shapeSvg(x, SC[x], String(z));
+  const opts = shuffle([ans, ...shuffle([pool[0],pool[1],pool[2],pool[3]].filter(x=>x!==ans)).slice(0,2)]);
+  return {prompt:`<div style="background:var(--cream);border-radius:24px;padding:16px 8px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center">${seq.slice(0,len).map(x=>draw(x,34)).join("")}<span style="width:44px;height:44px;border-radius:12px;border:3px dashed #F28C1E;display:inline-flex;align-items:center;justify-content:center;font-weight:900;color:#F28C1E;font-size:24px">?</span></div><h1 style="font-size:26px">Qatorni davom ettir</h1>`,
+    cols:3, h:100, options: opts.map(o=>({html:draw(o,52), ok:o===ans, cls:"t-blue"}))};
+}, 6); }
+
+function clockSvg(h, m){
+  const a = (h % 12 + m/60) * 30 - 90, b = m * 6 - 90, R = Math.PI/180;
+  const hx = 50 + 22*Math.cos(a*R), hy = 50 + 22*Math.sin(a*R), mx = 50 + 32*Math.cos(b*R), my = 50 + 32*Math.sin(b*R);
+  const nums = Array.from({length:12},(_,i)=>{ const n=i+1, t=(n*30-90)*R; return `<text x="${(50+38*Math.cos(t)).toFixed(1)}" y="${(53+38*Math.sin(t)).toFixed(1)}">${n}</text>`; }).join("");
+  return `<svg width="230" height="230" viewBox="0 0 100 100" role="img" aria-label="Soat"><circle cx="50" cy="50" r="47" fill="#FFF4E6" stroke="#F28C1E" stroke-width="4"/><g font-family="Nunito,sans-serif" font-weight="900" font-size="9" fill="#1F2A6B" text-anchor="middle">${nums}</g><line x1="50" y1="50" x2="${mx.toFixed(1)}" y2="${my.toFixed(1)}" stroke="#2F55B4" stroke-width="3" stroke-linecap="round"/><line x1="50" y1="50" x2="${hx.toFixed(1)}" y2="${hy.toFixed(1)}" stroke="#E0312B" stroke-width="4.5" stroke-linecap="round"/><circle cx="50" cy="50" r="4" fill="#1F2A6B"/></svg>`;
+}
+let CLOCK_N = 0;
+function vClock(){ CLOCK_N = 0; quiz("clock","Soatni o'rgan",()=>{
+  CLOCK_N++;
+  const half = CLOCK_N > 3 && Math.random() < .6;
+  const fmt = (h, m) => `${h}:${m ? "30" : "00"}`;
+  const h = 1 + rnd(12), m = half ? 30 : 0;
+  const set = new Set([fmt(h,m)]);
+  while (set.size < 3){ const h2 = 1 + rnd(12), m2 = half && Math.random()<.7 ? 30 : 0; set.add(fmt(h2,m2)); }
+  const opts = shuffle([...set]);
+  return {prompt:`<h1 style="font-size:28px">Soat nechchi bo'ldi?</h1><div style="display:flex;justify-content:center">${clockSvg(h,m)}</div><div class="muted" style="font-size:14px"><b style="color:#E0312B">Qisqa qizil</b> mil — soat, <b style="color:#2F55B4">uzun ko'k</b> mil — daqiqa</div>`,
+    cols:3, h:80, options: opts.map(o=>({html:`<span style="font-size:28px;font-weight:900">${o}</span>`, ok:o===fmt(h,m), cls:"t-orange"}))};
+}, 6); }
+
+function vBubbles(){
+  const cols = [["qizil","#E0312B","#FF6B63"],["ko'k","#2F55B4","#6E92E8"],["yashil","#3DAA3A","#7FD07C"],["sariq","#F2B01E","#FFD27A"]];
+  const target = rnd(4), need = 10; let got = 0, alive = true;
+  $app.innerHTML = kidHead("Pufaklar") + `<div class="pad" style="display:flex;flex-direction:column;gap:12px">
+    <div style="background:#fff;border:2px solid #E3E8F2;border-radius:20px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">Faqat <span style="color:${cols[target][1]}">${cols[target][0]}</span> pufaklarni yor!</b><b id="bbn" style="font-size:20px;color:#2F55B4">0 / ${need}</b></div>
+    <div id="bbx" style="position:relative;height:calc(100vh - 210px - var(--top,0px));min-height:360px;border-radius:26px;overflow:hidden;background:linear-gradient(#BFE3FF,#E8F5FF);touch-action:manipulation"></div></div>`;
+  const box = document.getElementById("bbx");
+  function spawn(){
+    if (!alive || !document.body.contains(box)) return;
+    const c = Math.random() < .45 ? target : rnd(4), z = 64 + rnd(40), x = rnd(Math.max(10, box.clientWidth - z));
+    const b = document.createElement("button");
+    b.setAttribute("aria-label", cols[c][0] + " pufak");
+    const dur = 4200 + rnd(2200);
+    b.style.cssText = `position:absolute;left:${x}px;bottom:-${z}px;width:${z}px;height:${z}px;border-radius:50%;border:0;background:radial-gradient(circle at 30% 30%,#fff 0 10%,${cols[c][2]} 11%,${cols[c][1]} 80%);transition:transform ${dur}ms linear,opacity .2s`;
+    box.appendChild(b);
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{ b.style.transform = `translateY(-${box.clientHeight + z*2}px)`; }));
+    const rm = setTimeout(()=>b.remove(), dur + 100);
+    b.onpointerdown = e => {
+      e.preventDefault(); if (b.dataset.p) return; b.dataset.p = 1; clearTimeout(rm);
+      if (c === target){ got++; haptic("medium"); b.style.opacity = 0; b.style.transform += " scale(1.6)"; setTimeout(()=>b.remove(), 200);
+        document.getElementById("bbn").textContent = `${got} / ${need}`;
+        if (got >= need){ alive = false; setTimeout(()=>{ VIEW.pop(); render(); gameDone("bubbles"); }, 400); }
+      } else { haptic("rigid"); toast(`Bu ${cols[c][0]}! ${cols[target][0][0].toUpperCase()+cols[target][0].slice(1)}ini yor`); b.style.opacity = .3; }
+    };
+    setTimeout(spawn, 650 + rnd(350));
+  }
+  spawn();
+}
+
+function mazeGen(n){
+  // har katakda devorlar: [yuqori, o'ng, past, chap]
+  const W = Array.from({length:n*n}, ()=>[1,1,1,1]), seen = new Array(n*n).fill(false), st = [0]; seen[0] = true;
+  const D = [[-1,0,0,2],[0,1,1,3],[1,0,2,0],[0,-1,3,1]];
+  while (st.length){
+    const c = st[st.length-1], r = Math.floor(c/n), k = c%n;
+    const nb = shuffle(D.slice()).filter(([dr,dk])=>{ const rr=r+dr, kk=k+dk; return rr>=0&&rr<n&&kk>=0&&kk<n&&!seen[rr*n+kk]; });
+    if (!nb.length){ st.pop(); continue; }
+    const [dr,dk,w,ow] = nb[0], nx = (r+dr)*n + k+dk; W[c][w] = 0; W[nx][ow] = 0; seen[nx] = true; st.push(nx);
+  }
+  return W;
+}
+function vMaze(st){
+  st = st || {lvl:0};
+  const LV = [[5,"🐰","🥕"],[6,"🐻","🍯"],[7,"🚗","🏠"]], [n, hero, goal] = LV[st.lvl];
+  const W = mazeGen(n); let pos = 0;
+  const size = Math.min(window.innerWidth - 36, 380), cs = Math.floor(size / n);
+  $app.innerHTML = kidHead("Labirint") + `<div class="pad" style="display:flex;flex-direction:column;gap:14px;align-items:center">
+    <div style="display:flex;justify-content:space-between;width:100%;font-weight:800"><span>${st.lvl+1}-bosqich / 3</span><span class="muted">Barmog'ing bilan yo'l chiz</span></div>
+    <div id="mz" style="display:grid;grid-template-columns:repeat(${n},${cs}px);background:var(--soft);border-radius:18px;padding:6px;touch-action:none;user-select:none">${W.map((w,i)=>`<div data-c="${i}" style="width:${cs}px;height:${cs}px;box-sizing:border-box;border-top:${w[0]?4:0}px solid #2F55B4;border-right:${w[1]?4:0}px solid #2F55B4;border-bottom:${w[2]?4:0}px solid #2F55B4;border-left:${w[3]?4:0}px solid #2F55B4;display:flex;align-items:center;justify-content:center;font-size:${Math.floor(cs*.62)}px;line-height:1">${i===n*n-1?goal:""}</div>`).join("")}</div>
+    <div class="grid3" style="width:220px"><span></span><button class="btn sm" data-d="0" aria-label="Yuqoriga">▲</button><span></span><button class="btn sm" data-d="3" aria-label="Chapga">◀</button><button class="btn sm" data-d="2" aria-label="Pastga">▼</button><button class="btn sm" data-d="1" aria-label="O'ngga">▶</button></div></div>`;
+  const cells = [...document.querySelectorAll("#mz [data-c]")];
+  const paint = () => cells.forEach((c,i)=>{ if (i===pos) c.textContent = hero; else if (i===n*n-1) c.textContent = goal; else if (c.dataset.v) { c.textContent = ""; c.style.background = "#FFE9CC"; } else c.textContent = ""; });
+  function move(to){
+    const r = Math.floor(pos/n), k = pos%n, tr = Math.floor(to/n), tk = to%n;
+    let d = -1; if (tr===r-1&&tk===k) d=0; else if (tr===r&&tk===k+1) d=1; else if (tr===r+1&&tk===k) d=2; else if (tr===r&&tk===k-1) d=3;
+    if (d<0 || W[pos][d]) return false;
+    cells[pos].dataset.v = 1; pos = to; paint(); haptic();
+    if (pos === n*n-1){ setTimeout(()=>{ if (st.lvl >= 2){ VIEW.pop(); render(); gameDone("maze"); } else { toast("Barakalla! Keyingi bosqich"); vMaze({lvl:st.lvl+1}); } }, 300); }
+    return true;
+  }
+  const mz = document.getElementById("mz");
+  const at = e => { const el = document.elementFromPoint(e.clientX, e.clientY); return el && el.dataset && el.dataset.c != null ? +el.dataset.c : -1; };
+  let drag = false;
+  mz.onpointerdown = e => { drag = true; const c = at(e); if (c >= 0 && c !== pos) move(c); };
+  mz.onpointermove = e => { if (!drag) return; const c = at(e); if (c >= 0 && c !== pos) move(c); };
+  window.onpointerup = () => { drag = false; };
+  document.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{ const d = +b.dataset.d, r = Math.floor(pos/n), k = pos%n;
+    const to = [pos-n, pos+1, pos+n, pos-1][d]; if ((d===1&&k===n-1)||(d===3&&k===0)||to<0||to>=n*n||W[pos][d]) { haptic("rigid"); return; } move(to); });
+  paint();
+}
+
+const PUZ = [["🦁","#FFE08A","#F2B01E"],["🚗","#BFE3FF","#6E92E8"],["🏠","#C8F0C4","#7FD07C"],["🧸","#FFD6E7","#FF8FB8"],["🐘","#E1EAFF","#9DB4F0"],["🚀","#1F2A6B","#4A5BBF"],["🦋","#FFF1CC","#FFB84D"],["🐟","#CDEFFF","#3FA9E0"]];
+function puzzleImage(p){
+  const S = 600, cv = document.createElement("canvas"); cv.width = cv.height = S; const cx = cv.getContext("2d");
+  const g = cx.createLinearGradient(0,0,S,S); g.addColorStop(0,p[1]); g.addColorStop(1,p[2]); cx.fillStyle = g; cx.fillRect(0,0,S,S);
+  [["#E0312B",90,90,40],["#3DAA3A",520,110,30],["#2F55B4",100,520,34],["#F28C1E",500,500,44],["#FFFFFF",300,80,18]].forEach(([c,x,y,r])=>{ cx.fillStyle=c; cx.globalAlpha=.7; cx.beginPath(); cx.arc(x,y,r,0,7); cx.fill(); });
+  cx.globalAlpha = 1; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.font = "330px sans-serif"; cx.fillText(p[0], S/2, S/2+20);
+  return cv.toDataURL("image/jpeg", .9);
+}
+function vPuzzle(st){
+  st = st || {n:2};
+  const n = st.n, p = PUZ[rnd(PUZ.length)], img = puzzleImage(p);
+  const size = Math.min(window.innerWidth - 36, 340), cs = size / n;
+  const order = shuffle([...Array(n*n).keys()]);
+  const piece = (i, z) => `background-image:url(${img});background-size:${z*n}px ${z*n}px;background-position:-${(i%n)*z}px -${Math.floor(i/n)*z}px`;
+  $app.innerHTML = kidHead("Jumboq") + `<div class="pad" style="display:flex;flex-direction:column;gap:14px;align-items:center">
+    <div style="display:flex;gap:8px;width:100%">${[2,3,4].map(k=>`<button class="btn sm ${k===n?"":"ghost"}" style="flex:1" onclick="vPuzzle({n:${k},chosen:true})">${k*k} bo'lak</button>`).join("")}</div>
+    <div class="muted" style="font-weight:700">Bo'lakni sudrab, joyiga qo'y</div>
+    <div id="pz" style="display:grid;grid-template-columns:repeat(${n},${cs}px);gap:3px;background:#E3E8F2;padding:3px;border-radius:16px">${[...Array(n*n).keys()].map(i=>`<div data-s="${i}" style="width:${cs}px;height:${cs}px;border-radius:6px;background:#F4F6FB;border:2px dashed #B9CBF2;box-sizing:border-box"></div>`).join("")}</div>
+    <div id="tray" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;touch-action:none">${order.map(i=>`<div data-p="${i}" style="width:${Math.min(cs,90)}px;height:${Math.min(cs,90)}px;border-radius:8px;box-shadow:0 4px 12px rgba(31,42,107,.2);${piece(i,Math.min(cs,90))};touch-action:none"></div>`).join("")}</div>
+    <div style="display:flex;gap:10px;align-items:center" class="muted"><img src="${img}" alt="Namuna" style="width:56px;height:56px;border-radius:10px"> Namuna</div></div>`;
+  let left = n*n, sel = null;
+  const place = (pi, slot) => {
+    if (+slot.dataset.s !== +pi.dataset.p){ haptic("rigid"); toast("Bu yerga emas, yana urinib ko'r!"); return false; }
+    slot.style.cssText += ";border:0;" + piece(+pi.dataset.p, cs); slot.dataset.ok = 1; pi.remove(); haptic("medium"); left--;
+    if (!left) setTimeout(()=>{ if (n < 3 && !st.chosen){ toast("Barakalla! Endi 9 bo'lak"); vPuzzle({n:3}); } else { VIEW.pop(); render(); gameDone("puzzle"); } }, 500);
+    return true;
+  };
+  document.querySelectorAll("#tray [data-p]").forEach(pi=>{
+    pi.onpointerdown = e => {
+      e.preventDefault(); sel = pi; const r = pi.getBoundingClientRect(), ghost = pi.cloneNode(true);
+      ghost.style.cssText += `;position:fixed;left:${r.left}px;top:${r.top}px;z-index:60;pointer-events:none;transform:scale(1.1)`; document.body.appendChild(ghost);
+      const dx = e.clientX - r.left, dy = e.clientY - r.top; pi.style.opacity = .3;
+      const mv = ev => { ghost.style.left = (ev.clientX-dx)+"px"; ghost.style.top = (ev.clientY-dy)+"px"; };
+      const up = ev => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); ghost.remove(); pi.style.opacity = 1;
+        const el = document.elementFromPoint(ev.clientX, ev.clientY); const slot = el && el.closest && el.closest("[data-s]");
+        if (slot && !slot.dataset.ok) place(pi, slot); };
+      window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+    };
+  });
+}
+
 // ---------- oilaviy topshiriqlar ----------
 async function vTasks(){
   $app.innerHTML = kidHead("Haftalik topshiriqlar") + `<div class="pad" id="tsk"><div class="empty">Yuklanmoqda...</div></div>`;
@@ -823,14 +976,26 @@ const GAMES = [
   {id:"simon", t:"Eslab qol", c:"orange", a:"4+"},
   {id:"math", t:"Qo'shamiz", c:"red", a:"5+"},
   {id:"pairs8", t:"Katta juftlik", c:"blue", a:"5+"},
-  {id:"coloring", t:"Bo'yash", c:"green", a:"2+"}
+  {id:"coloring", t:"Bo'yash", c:"green", a:"2+"},
+  {id:"bubbles", t:"Pufaklar", c:"blue", a:"2+", n:1},
+  {id:"shadow", t:"Kimning soyasi?", c:"orange", a:"3+", n:1},
+  {id:"puzzle", t:"Jumboq", c:"red", a:"3+", n:1},
+  {id:"maze", t:"Labirint", c:"green", a:"4+", n:1},
+  {id:"pattern", t:"Keyingisi qaysi?", c:"blue", a:"4+", n:1},
+  {id:"clock", t:"Soatni o'rgan", c:"orange", a:"5+", n:1}
 ];
 const GICON = {colors:"M12 3a9 9 0 100 18c1.2 0 1.8-.8 1.8-1.6 0-1.2-1-1.4-1-2.4s.8-1.6 1.8-1.6H17a4 4 0 004-4c0-4.6-4-8.4-9-8.4z",
   shapes:"M4 14h7v7H4zM17.5 3l4.5 8h-9zM17.5 14a3.5 3.5 0 110 7 3.5 3.5 0 010-7z", pairs:"M3 4h8v10H3zM13 10h8v10h-8z",
   count:"M4 7h3v10M10 7h4l-4 10h4M17 7h3l-2 5a2.5 2.5 0 11-1 4.5", bigsmall:"M3 9h12v12H3zM17 3h4v4h-4z",
   oddone:"M5 5h4v4H5zM15 5h4v4h-4zM5 15h4v4H5zM17 15a2 2 0 110 4 2 2 0 010-4z", letters:"M4 20L10 4l6 16M6.5 14h7M17 9h4M19 7v4",
   simon:"M12 3v4M12 17v4M3 12h4M17 12h4M12 12h.01", math:"M12 5v14M5 12h14", pairs8:"M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z",
-  coloring:"M12 3a9 9 0 100 18c1.2 0 1.8-.8 1.8-1.6 0-1.2-1-1.4-1-2.4s.8-1.6 1.8-1.6H17a4 4 0 004-4c0-4.6-4-8.4-9-8.4z"};
+  coloring:"M12 3a9 9 0 100 18c1.2 0 1.8-.8 1.8-1.6 0-1.2-1-1.4-1-2.4s.8-1.6 1.8-1.6H17a4 4 0 004-4c0-4.6-4-8.4-9-8.4z",
+  bubbles:"M8 14a5 5 0 100 10 5 5 0 000-10zM17 6a4 4 0 100 8 4 4 0 000-8zM7 2a2.5 2.5 0 100 5 2.5 2.5 0 000-5z",
+  shadow:"M12 3c3 0 5 2.5 5 6 0 2.5-1 4-1 6v3H8v-3c0-2-1-3.5-1-6 0-3.5 2-6 5-6zM5 21h14",
+  puzzle:"M4 4h6a2 2 0 104 0h6v6a2 2 0 110 4v6h-6a2 2 0 10-4 0H4v-6a2 2 0 100-4z",
+  maze:"M3 3h18v18H3zM3 9h6M15 3v6M9 9v6h6M21 15h-6M9 21v-3",
+  pattern:"M4 12a2 2 0 104 0 2 2 0 00-4 0zM10 10h4v4h-4zM16 12a2 2 0 104 0 2 2 0 00-4 0z",
+  clock:"M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3 2"};
 function cardItem(it, K){
   return `<button class="card" onclick="openItem(${it.id})">
     <div class="thumb" style="background-color:${BG[K.c]};${it.thumb?`background-image:url('${esc(it.thumb)}')`:""}">
@@ -859,7 +1024,7 @@ async function vList(kind){
   let html = "";
   if (kind === "game"){
     html += `<h2 style="font-size:20px;margin-bottom:12px">Kiddy o'yinlari</h2><div class="grid2" style="margin-bottom:24px">` +
-      GAMES.map(g=>`<button class="tile t-${g.c}" style="height:108px" onclick="startGame('${g.id}')">${ico(GICON[g.id], INK[g.c], 30)}<span style="display:flex;justify-content:space-between;align-items:baseline;width:100%">${g.t}<small style="font-family:Nunito;font-size:12px;opacity:.8">${g.a}</small></span></button>`).join("") + `</div>`;
+      GAMES.map(g=>`<button class="tile t-${g.c}" style="height:108px;position:relative" onclick="startGame('${g.id}')">${g.n?`<b style="position:absolute;top:10px;right:12px;background:#E0312B;color:#fff;border-radius:99px;padding:2px 8px;font-size:11px;font-family:Nunito">YANGI</b>`:""}${ico(GICON[g.id], INK[g.c], 30)}<span style="display:flex;justify-content:space-between;align-items:baseline;width:100%">${g.t}<small style="font-family:Nunito;font-size:12px;opacity:.8">${g.a}</small></span></button>`).join("") + `</div>`;
     if (items.length) html += `<h2 style="font-size:20px;margin-bottom:12px">Yana o'yinlar</h2>`;
   }
   if (!items.length && kind !== "game"){

@@ -27,7 +27,7 @@ YT_ID = re.compile(r"(?:youtu\.be/|v=|/embed/|/shorts/|/live/)([A-Za-z0-9_-]{11}
 PIN_RE = re.compile(r"^\d{4}$")
 PARENT_TTL = 10 * 60
 GAME_IDS = {"colors", "pairs", "count", "coloring", "letters", "shapes", "bigsmall", "oddone", "simon", "math",
-            "pairs8"}
+            "pairs8", "puzzle", "maze", "shadow", "bubbles", "pattern", "clock"}
 
 
 def check_init_data(init_data: str, token: str) -> dict | None:
