@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% macro body() %}
+<div class="head"><h1>Serverni ko'chirish</h1></div>
+{% for kind, text in flashes if not user %}<div class="flash {{ kind }}" role="alert">{{ text }}</div>{% endfor %}
+<section class="card" style="max-width:720px;margin-bottom:18px">
+  <h2 style="margin-top:0">1. Eski serverdan bazani olish</h2>
+  {% if handover %}
+  <div class="flash err" style="margin-bottom:12px">Bu serverda bot to'xtatilgan (baza yangi serverga ko'chirilgan). Panel faqat ko'rish uchun.</div>
+  {% endif %}
+  <p class="muted" style="margin-top:0">Eski serverda (Railway) shu tugmani bosing: butun baza (oilalar, bolalar, yulduzlar, kuponlar, xodimlar) bitta fayl bo'lib kompyuteringizga tushadi va bu serverdagi bot to'xtaydi, ikki bot bir-biriga xalaqit bermasin.</p>
+  {% if user %}
+  <form method="post" action="/migrate/export" style="display:flex;gap:10px;flex-wrap:wrap">
+    <input type="hidden" name="token" value="{{ csrf }}">
+    <button class="btn" type="submit" name="stop_bot" value="1" data-confirm="Baza yuklab olinadi va bu serverdagi bot to'xtaydi. Davom etamizmi?">Bazani yuklab olish va botni shu yerda to'xtatish</button>
+    <button class="btn ghost" type="submit" name="stop_bot" value="0">Faqat nusxa olish</button>
+  </form>
+  {% endif %}
+</section>
+<section class="card" style="max-width:720px;margin-bottom:18px">
+  <h2 style="margin-top:0">2. Yangi serverga bazani tiklash</h2>
+  <p class="muted" style="margin-top:0">Yangi serverda (Render) yuklab olingan .db faylni tanlang. Hozirgi baza o'rniga shu fayl qo'yiladi, bot shu serverda ishga tushadi{% if cloud %} va nusxa Supabase'da saqlanadi{% endif %}.</p>
+  {% if on_render and not cloud %}<div class="flash err" style="margin-bottom:12px">Diqqat: SUPABASE_URL va SUPABASE_SERVICE_KEY sozlanmagan — server qayta ishga tushsa baza o'chib ketadi.</div>{% endif %}
+  {% if migrated %}<div class="flash" style="margin-bottom:12px">Bu serverda baza tiklangan, bot ishlayapti.</div>{% endif %}
+  <form method="post" action="/migrate/import" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <input type="hidden" name="token" value="{{ csrf }}">
+    <input type="file" name="file" accept=".db,application/octet-stream" required>
+    <button class="btn" type="submit" data-confirm="Hozirgi baza shu fayl bilan almashtiriladi. Davom etamizmi?">Bazani tiklash</button>
+  </form>
+  {% if user and not migrated %}
+  <form method="post" action="/migrate/fresh" style="margin-top:12px">
+    <input type="hidden" name="token" value="{{ csrf }}">
+    <button class="btn ghost" type="submit" data-confirm="Botni shu serverda hozirgi baza bilan ishga tushiramizmi?">Faylsiz, shu baza bilan botni ishga tushirish</button>
+  </form>
+  {% endif %}
+</section>
+{% endmacro %}
+{% block content %}{{ body() }}{% endblock %}
+{% block bare %}<div style="padding:24px;max-width:780px;margin:0 auto">{{ body() }}</div>{% endblock %}

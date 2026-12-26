@@ -349,6 +349,8 @@ def check_password(pw: str, stored: str) -> bool:
 
 
 DEFAULT_SETTINGS = {
+    "handover": "0",   # 1 = baza boshqa serverga ko'chirilgan, bu yerda bot ishlamaydi
+    "migrated": "0",   # 1 = Render: baza tiklangan, bot ishga tushadi
     "stars_per_view": str(config.STARS_PER_VIEW),
     "reward_tiers": ",".join(f"{p}:{c}" for p, c in config.REWARD_TIERS),
     "birthday_percent": str(config.BIRTHDAY_PERCENT),

@@ -689,6 +689,8 @@ def create_app(db: DB, bot: Bot | None) -> FastAPI:
     _reg_chat(app, db, bot, page, guard, flash, go, current)
     from admin_panel.extra import register as _reg_extra
     notify_new_episodes = _reg_extra(app, db, bot, page, guard, flash, go)
+    from admin_panel.migrate import register as _reg_migrate
+    _reg_migrate(app, db, page, guard, flash, go)
 
     return app
 
