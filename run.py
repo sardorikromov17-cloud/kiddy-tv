@@ -115,6 +115,8 @@ async def bootstrap(db):
 async def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                         handlers=[logging.StreamHandler(), logging.FileHandler("kiddy_tv.log", encoding="utf-8")])
+    if os.path.dirname(config.DB_PATH):
+        os.makedirs(os.path.dirname(config.DB_PATH), exist_ok=True)  # masalan /data (Railway'dan qolgan yo'l)
     db = DB()
     if os.getenv("PORT") and cloudsave.enabled():
         await cloudsave.restore(config.DB_PATH)  # bepul serverda disk doimiy emas
