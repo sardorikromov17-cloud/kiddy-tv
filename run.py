@@ -15,6 +15,7 @@ import config
 from admin_panel.app import create_app
 from miniapp.api import create_miniapp
 from tunnel import run_tunnel
+import cloudsave
 from db import DB
 from handlers import admin, parent, support, user
 from scheduler import run_scheduler
@@ -35,10 +36,42 @@ async def poll_forever(dp, bot):
             delay = min(delay * 2, 600)  # Telegram cheklovi bo'lsa so'rovlarni kamaytiramiz
 
 
+HOOK = {"dp": None, "bot": None, "path": "", "secret": ""}
+
+
+async def _plain(send, status, body=b"ok"):
+    await send({"type": "http.response.start", "status": status, "headers": [(b"content-type", b"text/plain")]})
+    await send({"type": "http.response.body", "body": body})
+
+
+async def _telegram_hook(scope, receive, send):
+    """Telegram webhook: so'rovni darhol qabul qilib, yangilanishni fonda ishlaydi."""
+    from aiogram.types import Update
+    headers = dict(scope.get("headers") or [])
+    if headers.get(b"x-telegram-bot-api-secret-token", b"").decode() != HOOK["secret"]:
+        return await _plain(send, 403, b"forbidden")
+    body = b""
+    while True:
+        msg = await receive()
+        body += msg.get("body", b"")
+        if not msg.get("more_body"):
+            break
+    try:
+        upd = Update.model_validate_json(body, context={"bot": HOOK["bot"]})
+        asyncio.create_task(HOOK["dp"].feed_update(HOOK["bot"], upd))
+    except Exception as e:
+        logging.warning("Webhook yangilanishi o'qilmadi: %s", e)
+    await _plain(send, 200)
+
+
 def combined_app(panel, mini):
     """Serverda bitta port: /api/* va /app -> Mini App, qolgani -> admin panel."""
     async def app(scope, receive, send):
         path = scope.get("path", "") if scope["type"] in ("http", "websocket") else ""
+        if scope["type"] == "http" and path == "/healthz":
+            return await _plain(send, 200)
+        if scope["type"] == "http" and HOOK["path"] and path == HOOK["path"] and scope.get("method") == "POST":
+            return await _telegram_hook(scope, receive, send)
         target = mini if (path.startswith("/api/") or path == "/app" or path == "/app/") else panel
         if scope["type"] == "lifespan":
             # ikkala ilovaning lifespan'i ham kerak emas (startup hodisalari yo'q)
@@ -83,6 +116,8 @@ async def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                         handlers=[logging.StreamHandler(), logging.FileHandler("kiddy_tv.log", encoding="utf-8")])
     db = DB()
+    if os.getenv("PORT") and cloudsave.enabled():
+        await cloudsave.restore(config.DB_PATH)  # bepul serverda disk doimiy emas
     await db.connect()
     try:
         n = await db.import_quiz_drafts(os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_data",
@@ -98,7 +133,8 @@ async def main():
         await bootstrap(db)
         await db.import_quiz_drafts(os.path.join(os.path.dirname(os.path.abspath(__file__)), "seed_data",
                                                  "quiz_drafts.json"))
-        dom = os.getenv("RAILWAY_PUBLIC_DOMAIN") or os.getenv("PUBLIC_DOMAIN", "")
+        dom = (os.getenv("RAILWAY_PUBLIC_DOMAIN") or os.getenv("PUBLIC_DOMAIN")
+               or os.getenv("RENDER_EXTERNAL_HOSTNAME", ""))
         if dom and not os.getenv("WEBAPP_URL"):
             os.environ["WEBAPP_URL"] = f"https://{dom}/app"
         app = combined_app(create_app(db, bot), create_miniapp(db, bot, config.BOT_TOKEN) if bot else create_app(db, bot))
@@ -109,6 +145,9 @@ async def main():
             tasks.append(asyncio.create_task(run_tunnel(bot, db, 0)))  # WEBAPP_URL -> menyu tugmasi
         import content_jobs
         tasks.append(asyncio.create_task(content_jobs.first_run(db, bot)))
+        if cloudsave.enabled():
+            await cloudsave.backup_now(config.DB_PATH, force=True)
+            tasks.append(asyncio.create_task(cloudsave.backup_loop(config.DB_PATH)))
         logging.info("Server rejimi: port %s, Mini App: %s", cloud_port, os.getenv("WEBAPP_URL", "-"))
     host = os.getenv("PANEL_HOST", "127.0.0.1")
     port = int(os.getenv("PANEL_PORT", "8080"))
@@ -135,7 +174,20 @@ async def main():
                                        BotCommand(command="yozish", description="Savol yoki taklif yozish")])
         except Exception as e:  # menyu muhim emas, bot ishlayversin
             logging.warning("Menyu buyruqlari o'rnatilmadi: %s", e)
-        tasks.append(asyncio.create_task(poll_forever(dp, bot)))
+        hook_secret = os.getenv("WEBHOOK_SECRET", "")
+        if cloud_port and hook_secret and dom:
+            # bepul server uxlab qolsa ham Telegram so'rovi uni uyg'otadi
+            HOOK.update(dp=dp, bot=bot, path=f"/tg/{hook_secret[:12]}", secret=hook_secret)
+            try:
+                await bot.set_webhook(f"https://{dom}{HOOK['path']}", secret_token=hook_secret,
+                                      drop_pending_updates=False)
+                logging.info("Bot webhook rejimida")
+            except Exception as e:
+                logging.warning("Webhook o'rnatilmadi (%s) — polling", e)
+                HOOK["path"] = ""
+                tasks.append(asyncio.create_task(poll_forever(dp, bot)))
+        else:
+            tasks.append(asyncio.create_task(poll_forever(dp, bot)))
         tasks.append(asyncio.create_task(run_scheduler(bot, db)))
         logging.info("Kiddy TV bot ishga tushdi")
     else:
@@ -145,6 +197,12 @@ async def main():
     finally:
         for t in tasks:
             t.cancel()
+        if cloud_port and cloudsave.enabled():
+            try:
+                await cloudsave.backup_now(config.DB_PATH)
+                logging.info("Yopilishdan oldin baza saqlandi")
+            except Exception as e:
+                logging.warning("Yopilishda baza saqlanmadi: %s", e)
         await db.close()
         if bot:
             await bot.session.close()
