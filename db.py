@@ -473,7 +473,8 @@ class DB:
                     "ALTER TABLE parents ADD COLUMN source TEXT",
                     "ALTER TABLE parents ADD COLUMN ref_at TEXT",
                     "ALTER TABLE parents ADD COLUMN sleep_stories INTEGER DEFAULT 1",
-                    "ALTER TABLE children ADD COLUMN avatar TEXT"]:
+                    "ALTER TABLE children ADD COLUMN avatar TEXT",
+                    "ALTER TABLE parents ADD COLUMN comp_at TEXT"]:
             try:
                 await self.conn.execute(sql)
             except Exception:
@@ -957,6 +958,20 @@ class DB:
         if n:
             await self.run("UPDATE children SET stars=stars+?, total_stars=COALESCE(total_stars,0)+? WHERE id=?",
                            n, n, child_id)
+
+    async def give_compensation(self, parent_id, child_id, n) -> bool:
+        """Oilaga bir martalik kompensatsiya yulduzi. Avval berilgan bo'lsa — False."""
+        cur = await self.conn.execute(
+            "UPDATE parents SET comp_at=? WHERE tg_id=? AND comp_at IS NULL "
+            "AND EXISTS (SELECT 1 FROM children WHERE id=? AND parent_id=?)",
+            (iso(now()), parent_id, child_id, parent_id))
+        if cur.rowcount != 1:
+            await self.conn.commit()
+            return False
+        await self.conn.execute("UPDATE children SET stars=stars+?, total_stars=COALESCE(total_stars,0)+? WHERE id=?",
+                                (n, n, child_id))
+        await self.conn.commit()
+        return True
 
     # --- davom ettirish, oxirgilar, sevimlilar, qidiruv ---
     async def save_pos(self, view_id, child_id, pos):

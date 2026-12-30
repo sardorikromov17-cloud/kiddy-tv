@@ -40,6 +40,19 @@
           <span class="muted">{% for k in kids %}{{ k.name }} ({{ k.age }} yosh, {{ k.stars }} ⭐){{ ', ' if not loop.last }}{% else %}Bola qo'shilmagan{% endfor %}</span></div>
         <a class="btn ghost sm" href="/chat">← Ro'yxat</a>
       </div>
+      {% if kids and user.role == 'admin' %}
+        {% if parent and parent.comp_at %}
+          <p class="muted" style="margin:0 0 10px">✅ {{ comp }} ⭐ kompensatsiya berilgan · {{ parent.comp_at[:16] }}</p>
+        {% else %}
+          <form method="post" action="/chat/comp" class="row" style="gap:8px;margin-bottom:10px" onsubmit="this.querySelector('button').disabled=true">
+            <input type="hidden" name="token" value="{{ csrf }}"><input type="hidden" name="p" value="{{ p }}">
+            {% if kids|length > 1 %}<select name="child_id" aria-label="Qaysi bolaga" style="width:auto">{% for k in kids %}<option value="{{ k.id }}">{{ k.name }}</option>{% endfor %}</select>
+            {% else %}<input type="hidden" name="child_id" value="{{ kids[0].id }}">{% endif %}
+            <button class="btn sm" type="submit">🎁 {{ comp }} ⭐ berish</button>
+            <span class="muted" style="font-size:13px">har oilaga bir marta</span>
+          </form>
+        {% endif %}
+      {% endif %}
       <div class="thread" id="thread" aria-live="polite"></div>
       <form method="post" action="/chat/send" enctype="multipart/form-data" class="sendbox" id="sendf">
         <input type="hidden" name="token" value="{{ csrf }}"><input type="hidden" name="p" value="{{ p }}">

@@ -1,4 +1,5 @@
 """Admin panel: ota-onalar bilan chat (bot va ilovadan kelgan xabarlar, matn va media javob)."""
+import html
 import logging
 import mimetypes
 
@@ -8,6 +9,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from db import age_of, now
 
+COMP_STARS = 200  # server ko'chirilganda yo'qolgan yulduzlar uchun, har oilaga bir marta
 MAX_UPLOAD = 45 * 1024 * 1024  # Telegram bot 50 MB gacha yuboradi
 
 
@@ -42,10 +44,10 @@ def register(app, db, bot, page, guard, flash, go, current):
             await db.chat_mark(p, "admin")
             thread = [msg_out(m) for m in await db.chat_thread(p)]
             parent = await db.get_parent(p)
-            kids = [{"name": k["name"], "age": age_of(k["birth_date"], now().date()), "stars": k["stars"]}
+            kids = [{"id": k["id"], "name": k["name"], "age": age_of(k["birth_date"], now().date()), "stars": k["stars"]}
                     for k in await db.all("SELECT * FROM children WHERE parent_id=?", p)]
         return await page(request, "chat.html", "chat", convs=convs, thread=thread, p=p, q=q, parent=parent,
-                          kids=kids, bot_ok=bot is not None)
+                          kids=kids, bot_ok=bot is not None, comp=COMP_STARS)
 
     @app.get("/chat/poll")
     async def chat_poll(request: Request, p: int, after: int = 0):
@@ -95,6 +97,31 @@ def register(app, db, bot, page, guard, flash, go, current):
             return go(f"/chat?p={p}")
         await db.chat_add(p, "admin", text or None, media, fid, fname, via="panel", staff=staff)
         await db.chat_mark(p, "admin")
+        return go(f"/chat?p={p}#end")
+
+    @app.post("/chat/comp")
+    async def chat_comp(request: Request, token: str = Form(""), p: int = Form(...), child_id: int = Form(...)):
+        if r := await guard(request, "families", token):
+            return r
+        c = await db.child(child_id)
+        if not c or c["parent_id"] != p:
+            flash(request, "Bola topilmadi.", "err")
+            return go(f"/chat?p={p}")
+        if not await db.give_compensation(p, child_id, COMP_STARS):
+            flash(request, "Bu oilaga kompensatsiya avval berilgan.", "err")
+            return go(f"/chat?p={p}")
+        text = f"🎁 {c['name']} hisobiga {COMP_STARS} ⭐️ qo'shildi! Biz bilan qolganingiz uchun rahmat 💛"
+        sent = False
+        if bot is not None:
+            try:
+                from handlers.support import send_to_parent
+                await send_to_parent(bot, p, html.escape(text, quote=False), None, None)
+                await db.chat_add(p, "admin", text, None, None, None, via="panel", staff="Kiddy TV")
+                sent = True
+            except Exception as e:
+                logging.warning("Kompensatsiya xabari yuborilmadi %s: %s", p, e)
+        flash(request, f"{c['name']} hisobiga {COMP_STARS} yulduz qo'shildi"
+                       + (", ota-onaga xabar bordi." if sent else ". Ota-onaga xabar yuborib bo'lmadi."))
         return go(f"/chat?p={p}#end")
 
     @app.get("/chat/file/{mid}")
