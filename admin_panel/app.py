@@ -1,4 +1,5 @@
 """Kiddy TV — do'kon xodimlari uchun admin panel (FastAPI)."""
+import html
 import asyncio
 import logging
 import os
@@ -6,6 +7,7 @@ import re
 import secrets
 import tempfile
 from datetime import timedelta
+from urllib.parse import quote
 
 from aiogram import Bot
 from aiogram.types import FSInputFile
@@ -444,6 +446,36 @@ def create_app(db: DB, bot: Bot | None) -> FastAPI:
                                             f"{percent}% chegirma. Do'konda kassirga ko'rsating.")
         flash(request, f"{c['name']} uchun kupon: {code}" + (" (botga yuborildi)" if sent else ""))
         return go("/families")
+
+    @app.post("/families/{child_id}/stars")
+    async def give_stars(request: Request, child_id: int, token: str = Form(""), stars: str = Form(""),
+                         reason: str = Form(""), q: str = Form("")):
+        if r := await guard(request, "families", token):
+            return r
+        back = "/families" + (f"?q={quote(q)}" if q else "")
+        c = await db.child(child_id)
+        n = int(stars) if re.fullmatch(r"[0-9]{1,4}", stars.strip()) else 0
+        if not c or not (1 <= n <= 1000):
+            flash(request, "Yulduz soni 1–1000 oralig'ida bo'lsin.", "err")
+            return go(back)
+        await db.add_stars(child_id, n)
+        reason = " ".join(reason.split())[:100]
+        text = f"🎁 {c['name']} hisobiga {n} ⭐️ qo'shildi" + (f": {reason}" if reason else "!")
+        from handlers.support import send_to_parent
+        sent = False
+        if bot:
+            try:
+                await send_to_parent(bot, c["parent_id"], html.escape(text, quote=False), None, None)
+                sent = True
+            except Exception as e:
+                logging.warning("Yulduz xabari yuborilmadi %s: %s", c["parent_id"], e)
+        if sent:
+            user = await current(request)
+            await db.chat_add(c["parent_id"], "admin", text, None, None, None, via="panel",
+                              staff=(user["full_name"] or user["username"]) if user else "admin")
+        flash(request, f"{c['name']} hisobiga {n} yulduz qo'shildi"
+                       + (", ota-onaga xabar bordi." if sent else ". Ota-onaga xabar yuborib bo'lmadi."))
+        return go(back)
 
     async def notify(chat_id, text) -> bool:
         if not bot:

@@ -19,6 +19,12 @@
               <input name="percent" type="number" min="1" max="50" value="10" aria-label="Foiz" style="width:70px;min-height:34px;padding:4px 8px">
               <button class="btn ghost sm" type="submit">% kupon berish</button>
             </form>
+            <form method="post" action="/families/{{ c.id }}/stars" class="row" style="gap:4px" onsubmit="this.querySelector('button').disabled=true">
+              <input type="hidden" name="token" value="{{ csrf }}"><input type="hidden" name="q" value="{{ q }}">
+              <input name="stars" type="number" min="1" max="1000" required placeholder="50" aria-label="Yulduz soni" style="width:80px;min-height:34px;padding:4px 8px">
+              <input name="reason" maxlength="100" placeholder="Sababi (ixtiyoriy)" aria-label="Sababi" style="width:170px;min-height:34px;padding:4px 8px">
+              <button class="btn sm" type="submit">⭐ Berish</button>
+            </form>
           </div>
           {% else %}<span class="muted">—</span>{% endfor %}
         </td>
